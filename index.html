@@ -302,6 +302,9 @@ const OFFLINE_POLICY = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-e
   "style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; " +
   "media-src data: blob:; form-action 'none'; base-uri 'none'";
 const CSP_META = '<meta http-equiv="Content-Security-Policy" content="' + OFFLINE_POLICY + '">';
+// The rule for the copy of a page that the app draws: nothing in it may run, load a frame,
+// post a form or change its base address.
+const STILL_META = '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; frame-src \'none\'; object-src \'none\'; form-action \'none\'; base-uri \'none\'">';
 const LEFT_PAGE = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">' +
   '<body style="font:16px -apple-system,sans-serif;padding:24px">This file tried to open another page. ' +
   'It was stopped. Turn Internet on if you trust the file.';
@@ -942,18 +945,31 @@ async function snapshot(kind) {
   try { await loadDrawLib(); } catch (e) { return toast('Open the app once with internet, then try again'); }
   if (view === v) cmd('dom');
 }
+// The copy the page sends is text from an untrusted place. It is parsed without running,
+// and everything that could run or load a document is taken out before it is laid out.
+function inert(html) {
+  const doc = new DOMParser().parseFromString(String(html), 'text/html');
+  doc.querySelectorAll('script,noscript,iframe,frame,object,embed,base,meta[http-equiv],link[rel~="import" i]').forEach((n) => n.remove());
+  for (const n of doc.querySelectorAll('*')) {
+    for (const a of [...n.attributes]) {
+      if (/^on/i.test(a.name) || (/^(href|src|action|formaction|xlink:href)$/i.test(a.name) && /^\s*(javascript|vbscript):/i.test(a.value))) n.removeAttribute(a.name);
+    }
+  }
+  return doc.documentElement.outerHTML;
+}
 // The file's own frame cannot be drawn from outside, so its still copy is laid out again in
-// a hidden frame that the app can read. That frame runs no scripts and keeps the file's
-// network rule, so the copy stays as harmless as a picture.
+// a hidden frame that the app can read. The copy is made inert first and carries a rule that
+// lets nothing run, and it keeps the file's network rule. The frame has no sandbox, because
+// the drawing library cannot work inside a sandboxed frame on an iPhone.
 async function draw(d) {
   const v = view, pdf = v.snapKind === 'pdf', long = v.snapKind === 'long';
   if (v.snapStop) return;
   const stop = () => { v.snapStop = true; };
   busy(pdf ? 'Making the PDF: laying it out' : 'Taking the picture', 0.08, stop);
   const w = clamp(num(d.w), 200, 2400), h = clamp(num(d.h), 200, 4000);
-  const box = el('iframe', { sandbox: 'allow-same-origin', 'aria-hidden': 'true', tabindex: '-1', title: '',
+  const box = el('iframe', { 'aria-hidden': 'true', tabindex: '-1', title: '',
     style: 'position:fixed;left:-20000px;top:0;border:0;width:' + w + 'px;height:' + h + 'px' });
-  box.srcdoc = (d.strict ? '<!doctype html>' : '') + (v.file.net ? '' : CSP_META) + String(d.html);
+  box.srcdoc = (d.strict ? '<!doctype html>' : '') + STILL_META + (v.file.net ? '' : CSP_META) + inert(d.html);
   await new Promise((res) => { box.onload = res; document.body.append(box); });
   try {
     const doc = box.contentDocument, de = doc.documentElement, body = doc.body;
