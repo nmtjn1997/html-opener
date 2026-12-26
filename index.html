@@ -208,6 +208,7 @@
   <div id="chips" class="chips" hidden></div>
   <div class="scroll">
     <button id="drop" class="drop"><i></i><b id="dropName">Drop from Mac</b><span id="dropNote">Connect</span></button>
+    <button id="remind" class="drop" hidden><b id="remindText"></b><span>Back up</span></button>
     <button id="cont" class="drop" hidden><b id="contName"></b><span id="contNote"></span><span>Continue</span></button>
     <div id="list"></div>
     <div id="empty" class="hint">
@@ -308,7 +309,8 @@ const BLANK = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">
 const DESKTOP_WIDTH = 1024;
 const PREVIEW_LIMIT = 400 * 1024;
 const DROP_TYPES = /\.(x?html?|svg|md|markdown)$/i;
-const PICK_TYPES = '.html,.htm,.xhtml,.svg,.md,.markdown,.txt,.json,.csv,.log,text/html,text/plain,text/markdown,text/csv,application/json,image/svg+xml';
+const PICK_TYPES = '.html,.htm,.xhtml,.svg,.md,.markdown,.txt,.json,.csv,.log,.png,.jpg,.jpeg,.gif,.webp,text/html,text/plain,text/markdown,text/csv,application/json,image/*';
+const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 const SVG = (d) => '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const ICON = {
   back: SVG('<path d="M12.5 4 6.5 10l6 6"/>'),
@@ -321,7 +323,7 @@ const ICON = {
 
 /* ================= small helpers ================= */
 const $ = (id) => document.getElementById(id);
-const set = Object.assign({ mode: 'auto', layout: 'grid', sort: 'recent', reopen: false }, JSON.parse(localStorage.getItem('set') || '{}'));
+const set = Object.assign({ mode: 'auto', layout: 'grid', sort: 'recent', reopen: false, dropPics: false }, JSON.parse(localStorage.getItem('set') || '{}'));
 const saveSet = () => localStorage.setItem('set', JSON.stringify(set));
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const num = (v) => (Number.isFinite(+v) ? +v : 0);
@@ -476,6 +478,10 @@ function csv(src) {
   return '<table>' + rows.slice(0, 5000).map((r, i) => '<tr>' + r.map((c) => (i ? '<td>' : '<th>') + esc(c) + (i ? '</td>' : '</th>')).join('') + '</tr>').join('') + '</table>';
 }
 
+// A picture becomes a page that holds it, so it lives in the list like any other file.
+const dataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+const picturePage = async (name, blob) => page(name, '<div class="art"><img src="' + await dataUrl(blob) + '" alt="" style="max-width:100%;height:auto"></div>');
+
 function toHtml(name, text) {
   const ext = (name.match(/\.([a-z0-9]+)$/i) || ['', ''])[1].toLowerCase();
   if (['html', 'htm', 'xhtml'].includes(ext)) return text;
@@ -600,6 +606,7 @@ function render() {
   paintChips();
   $('sort').value = set.sort;
   paintCont();
+  paintRemind();
   paintDrop();
 }
 
@@ -738,6 +745,7 @@ function trashSheet() {
 async function addFiles(picked) {
   let last = null, restored = 0;
   for (const file of picked) {
+    if (PICTURE.test(file.name) || /^image\/(png|jpeg|gif|webp)$/.test(file.type)) { last = await save(file.name, await picturePage(file.name, file), { src: 'phone' }); continue; }
     const text = await file.text();
     if (/\.json$/i.test(file.name)) {
       let data = null;
@@ -793,7 +801,7 @@ function addSheet() {
   };
   openSheet('Add files',
     el('div', { class: 'acts' }, el('label', { class: 'pill go wide' }, 'Choose files', pick), act('New blank page', blank, 'wide')),
-    el('p', { text: 'HTML, SVG, Markdown, CSV, JSON and text. Pick several at once.' }),
+    el('p', { text: 'HTML, SVG, Markdown, CSV, JSON, text and pictures. Pick several at once.' }),
     box, err,
     el('div', { class: 'acts' },
       act('Paste clipboard', async () => {
@@ -817,6 +825,13 @@ async function shareOrSave(file) {
 }
 const share = (f) => shareOrSave(new File([f.html], /\.x?html?$/i.test(f.name) ? f.name : f.name + '.html', { type: 'text/html' }));
 
+// With five files or more, a row on the list asks for a backup every 14 days.
+function paintRemind() {
+  const last = +localStorage.getItem('backedUp') || 0, first = Math.min(...live().map((f) => f.added || Date.now()), Date.now());
+  const days = Math.floor((Date.now() - (last || first)) / 864e5);
+  $('remind').hidden = !(live().length >= 5 && days >= 14);
+  $('remindText').textContent = last ? 'Last backup ' + days + ' days ago' : 'These files have no backup yet';
+}
 // Several files go to the share sheet as separate files; where that is not possible they go as one backup.
 async function shareMany(list) {
   const out = list.map((f) => new File([f.html], /\.x?html?$/i.test(f.name) ? f.name : f.name + '.html', { type: 'text/html' }));
@@ -829,6 +844,7 @@ async function shareMany(list) {
 function backup(list) {
   const keep = (list || live()).map(({ name, html, title, named, pin, net, src, used, tags, note, marks }) => ({ name, html, title, named, pin, net, src, used, tags, note, marks }));
   const body = JSON.stringify({ htmlOpenerBackup: 1, made: new Date().toISOString(), files: keep });
+  if (!list) { localStorage.setItem('backedUp', Date.now()); paintRemind(); }
   return shareOrSave(new File([body], 'html-opener-backup-' + new Date().toISOString().slice(0, 10) + '.json', { type: 'application/json' }));
 }
 
@@ -867,7 +883,7 @@ function loadDrawLib() {
     document.head.append(tag);
   });
 }
-// kind: 'pdf' (the whole page, cut into pages) or 'png' (what is on screen now).
+// kind: 'pdf' (the whole page, cut into pages), 'png' (what is on screen now) or 'long' (the whole page as one picture).
 async function snapshot(kind) {
   closeSheet();
   const v = view;
@@ -880,7 +896,7 @@ async function snapshot(kind) {
 // a hidden frame that the app can read. That frame runs no scripts and keeps the file's
 // network rule, so the copy stays as harmless as a picture.
 async function draw(d) {
-  const v = view, pdf = v.snapKind === 'pdf';
+  const v = view, pdf = v.snapKind === 'pdf', long = v.snapKind === 'long';
   const w = clamp(num(d.w), 200, 2400), h = clamp(num(d.h), 200, 4000);
   const box = el('iframe', { sandbox: 'allow-same-origin', 'aria-hidden': 'true', tabindex: '-1', title: '',
     style: 'position:fixed;left:-20000px;top:0;border:0;width:' + w + 'px;height:' + h + 'px' });
@@ -894,8 +910,11 @@ async function draw(d) {
     if (clear(bg)) bg = getComputedStyle(de).backgroundColor;
     if (clear(bg)) bg = '#ffffff';
     const W = Math.max(de.scrollWidth, w), H = Math.max(de.scrollHeight, body ? body.scrollHeight : 0, h);
-    const scale = clamp(1500 / W, 1, 2), pageH = pdf ? Math.round(W * 1.4142) : h;
-    const top = pdf ? 0 : clamp(num(d.y), 0, Math.max(0, H - h)), total = pdf ? Math.min(80, Math.ceil(H / pageH)) : 1;
+    const scale = long ? 1.5 : clamp(1500 / W, 1, 2);
+    // One long picture stops where a phone's largest canvas ends.
+    const pageH = pdf ? Math.round(W * 1.4142) : long ? Math.min(H, Math.floor(14e6 / (W * scale * scale))) : h;
+    const top = pdf || long ? 0 : clamp(num(d.y), 0, Math.max(0, H - h)), total = pdf ? Math.min(80, Math.ceil(H / pageH)) : 1;
+    v.cut = long && pageH < H;
     // Several pages are drawn in one pass, kept under the canvas size a phone allows.
     const per = clamp(Math.floor(12e6 / (W * scale * pageH * scale)), 1, 6);
     for (let done = 0; done < total; done += per) {
@@ -910,7 +929,7 @@ async function draw(d) {
         const pc = el('canvas', { width: canvas.width, height: sh }), cx = pc.getContext('2d');
         cx.fillStyle = bg; cx.fillRect(0, 0, pc.width, pc.height);
         cx.drawImage(canvas, 0, -Math.round(k * pageH * scale));
-        const blob = await new Promise((res) => pc.toBlob(res, pdf ? 'image/jpeg' : 'image/png', 0.86));
+        const blob = await new Promise((res) => pc.toBlob(res, pdf || long ? 'image/jpeg' : 'image/png', 0.86));
         v.pages.push({ w: pc.width, h: pc.height, bytes: new Uint8Array(await blob.arrayBuffer()) });
       }
     }
@@ -920,13 +939,15 @@ async function draw(d) {
 function snapReady() {
   const v = view, pages = v.pages.filter(Boolean);
   if (!pages.length) return toast('Nothing was drawn');
-  const stem = (label(v.file).replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'page').slice(0, 80);
+  const stem = stemOf(v.file);
   const pdf = v.snapKind === 'pdf';
-  const file = pdf ? new File([buildPdf(pages)], stem + '.pdf', { type: 'application/pdf' }) : new File([pages[0].bytes], stem + '.png', { type: 'image/png' });
+  const long = v.snapKind === 'long';
+  const file = pdf ? new File([buildPdf(pages)], stem + '.pdf', { type: 'application/pdf' })
+    : new File([pages[0].bytes], stem + (long ? '.jpg' : '.png'), { type: long ? 'image/jpeg' : 'image/png' });
   v.lastSnap = file;
   $('toast').hidden = true;
   openSheet(pdf ? 'PDF ready' : 'Picture ready',
-    el('p', { id: 'snapNote', text: pdf ? pages.length + (pages.length === 1 ? ' page, ' : ' pages, ') + kb(file.size) + '. Pages are pictures, so the text in them cannot be selected.' : pages[0].w + ' by ' + pages[0].h + ' pixels, ' + kb(file.size) }),
+    el('p', { id: 'snapNote', text: pdf ? pages.length + (pages.length === 1 ? ' page, ' : ' pages, ') + kb(file.size) + '. Pages are pictures, so the text in them cannot be selected.' : pages[0].w + ' by ' + pages[0].h + ' pixels, ' + kb(file.size) + (v.cut ? '. The page was too long for one picture, so the end is cut off.' : '') }),
     el('div', { class: 'acts' },
       act(pdf ? 'Share PDF' : 'Share picture', () => shareOrSave(file), 'go wide'),
       localStorage.getItem('drop') ? act('Send to Mac', () => sendBlobToMac(file.name, file), 'wide') : null,
@@ -1591,6 +1612,59 @@ function sourceMode() {
   toast('Saved');
 }
 
+// The page as Markdown: headings, emphasis, links, lists, quotes, code and tables.
+function toMarkdown(f) {
+  const doc = new DOMParser().parseFromString(f.html, 'text/html');
+  const kids = (n) => [...n.childNodes].map(walk).join('');
+  function walk(n) {
+    if (n.nodeType === 3) return n.nodeValue.replace(/\s+/g, ' ');
+    if (n.nodeType !== 1) return '';
+    const t = n.tagName.toLowerCase();
+    if (/^(script|style|noscript|svg|head|template|iframe|canvas)$/.test(t)) return '';
+    if (/^h[1-6]$/.test(t)) return '\n\n' + '#'.repeat(+t[1]) + ' ' + kids(n).trim() + '\n\n';
+    if (t === 'br') return '\n';
+    if (t === 'hr') return '\n\n---\n\n';
+    if (t === 'strong' || t === 'b') { const x = kids(n).trim(); return x ? '**' + x + '**' : ''; }
+    if (t === 'em' || t === 'i') { const x = kids(n).trim(); return x ? '*' + x + '*' : ''; }
+    if (t === 'pre') return '\n\n```\n' + n.textContent.replace(/\n$/, '') + '\n```\n\n';
+    if (t === 'code') return '`' + n.textContent + '`';
+    if (t === 'a') { const x = kids(n).trim(), h = n.getAttribute('href') || ''; return /^(https?:|mailto:)/i.test(h) && x ? '[' + x + '](' + h + ')' : x; }
+    if (t === 'img') { const s = n.getAttribute('src') || ''; return /^https?:/i.test(s) ? '![' + (n.getAttribute('alt') || '') + '](' + s + ')' : ''; }
+    if (t === 'li') return '\n' + (n.parentNode.tagName === 'OL' ? '1. ' : '- ') + kids(n).trim().replace(/\n+/g, '\n  ');
+    if (t === 'ul' || t === 'ol') return '\n' + kids(n) + '\n\n';
+    if (t === 'blockquote') return '\n\n' + kids(n).trim().split('\n').map((l) => '> ' + l).join('\n') + '\n\n';
+    if (t === 'tr') return '\n| ' + [...n.children].map((c) => kids(c).trim().replace(/\|/g, '\\|')).join(' | ') + ' |' +
+      (n.querySelector('th') ? '\n|' + ' --- |'.repeat(n.children.length) : '');
+    if (/^(p|div|section|article|main|header|footer|table|figure|details|dl|dd|dt|form|nav|aside)$/.test(t)) return '\n\n' + kids(n) + '\n\n';
+    return kids(n);
+  }
+  return (doc.body ? walk(doc.body) : '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+const stemOf = (f) => (label(f).replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'page').slice(0, 80);
+async function copyRich(f) {
+  const doc = new DOMParser().parseFromString(readerHtml(f), 'text/html');
+  const html = doc.querySelector('main').innerHTML, text = stats(f).text;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+    toast('Copied with its formatting');
+  } catch (e) { toast('This browser cannot copy formatted text'); }
+}
+function formatsSheet() {
+  const f = view.file;
+  openSheet('Share or export',
+    el('div', { class: 'acts' },
+      act('HTML file', () => share(f)),
+      act('PDF', () => snapshot('pdf')),
+      act('Picture of the screen', () => snapshot('png')),
+      act('Picture of the whole page', () => snapshot('long')),
+      act('Markdown file', () => shareOrSave(new File([toMarkdown(f)], stemOf(f) + '.md', { type: 'text/markdown' }))),
+      act('Text file', () => shareOrSave(new File([stats(f).text], stemOf(f) + '.txt', { type: 'text/plain' }))),
+      act('Copy as Markdown', async () => { await navigator.clipboard.writeText(toMarkdown(f)); closeSheet(); toast('Markdown copied'); }),
+      act('Copy with formatting', () => { closeSheet(); copyRich(f); }),
+      act('Copy text', async () => { await navigator.clipboard.writeText(stats(f).text); closeSheet(); toast('Text copied'); }),
+      localStorage.getItem('drop') ? act('Send to Mac', () => sendToMac(f)) : null));
+}
+
 // Every action of the viewer menu, in groups.
 function menuGroups() {
   const f = view.file, logs = view.logs.length, drop = !!localStorage.getItem('drop');
@@ -1600,8 +1674,7 @@ function menuGroups() {
       [view.reader ? 'Leave reader view' : 'Reader view', toggleReader], ['Bookmarks', marksSheet],
       ['Auto-scroll', startAuto], ['Full screen', () => setFull(true)], ['Reload', () => { closeSheet(); paint(); }]]],
     ['Share', [
-      ['Share file', () => share(f)], ['Save as PDF', () => snapshot('pdf')], ['Share as picture', () => snapshot('png')],
-      ['Copy text', async () => { await navigator.clipboard.writeText(stats(f).text); closeSheet(); toast('Text copied'); }],
+      ['Share file', () => share(f)], ['Save as PDF', () => snapshot('pdf')], ['More formats', formatsSheet],
       drop && ['Send to Mac', () => sendToMac(f)]]],
     ['Tools', [
       ['Source', showSource], [logs ? 'Console (' + logs + ')' : 'Console', consoleSheet],
@@ -1716,7 +1789,7 @@ function paintCont() {
 }
 
 /* ================= Drop ================= */
-let dropState = 'none', dropNote = '', syncing = false, dropFails = 0, dropErr = '';
+let dropState = 'none', dropNote = '', syncing = false, dropFails = 0, dropErr = '', dropSeen = null;
 function paintDrop() {
   $('drop').className = 'drop ' + dropState;
   $('dropName').textContent = dropState === 'none' ? 'Drop from Mac' : dropState === 'ok' ? 'Drop connected' : 'Drop: Mac not reachable';
@@ -1740,13 +1813,15 @@ async function syncDrop() {
   try {
     const items = await (await get(base + 'items', 8000)).json();
     const skip = JSON.parse(localStorage.getItem('dropSkip') || '[]');
-    const pages = items.filter((it) => it.kind === 'file' && DROP_TYPES.test(it.name));
+    const pages = items.filter((it) => it.kind === 'file' && (DROP_TYPES.test(it.name) || (set.dropPics && PICTURE.test(it.name))));
+    dropSeen = { t: Date.now(), names: items.filter((it) => it.kind === 'file').map((it) => String(it.name)) };
     for (const it of pages) {
       const key = it.name + '|' + it.size;
       if (skip.includes(key) || files.some((f) => f.dropKey === key)) continue;
       try {
-        const text = await (await get(base + 'f/' + it.i, 30000)).text();
-        await save(it.name, toHtml(it.name, text), { src: 'drop', dropKey: key });
+        const res = await get(base + 'f/' + it.i, 30000);
+        const html = PICTURE.test(it.name) ? await picturePage(it.name, await res.blob()) : toHtml(it.name, await res.text());
+        await save(it.name, html, { src: 'drop', dropKey: key });
         added++;
       } catch (e) { /* this file stays on the Mac until the next check */ }
     }
@@ -1774,6 +1849,8 @@ function dropSheet() {
   openSheet('Drop from Mac',
     el('p', { text: 'Paste the link of your paired Drop page. Pages shared from the Mac then appear here by themselves, on the same wifi.' }),
     dropErr ? el('p', { class: 'err', id: 'dropErr', text: 'Last check failed: ' + dropErr + '.' }) : null,
+    dropSeen ? el('p', { id: 'dropSeen', text: 'Checked at ' + when(dropSeen.t) + '. On the Mac now: ' + (dropSeen.names.length ? dropSeen.names.join(', ') : 'nothing shared') + '.' }) : null,
+    toggle('Also bring pictures from Drop', set.dropPics, (v) => { set.dropPics = v; saveSet(); syncDrop(); }),
     box, err,
     el('div', { class: 'acts' },
       act('Paste', async () => {
@@ -1788,7 +1865,8 @@ function dropSheet() {
         dropState = 'ok'; dropNote = 'Checking';
         paintDrop(); syncDrop();
       }, 'go'),
-      localStorage.getItem('drop') ? act('Disconnect', () => { localStorage.removeItem('drop'); closeSheet(); syncDrop(); }, 'bad wide') : null));
+      localStorage.getItem('drop') ? act('Check now', async () => { await syncDrop(); dropSheet(); }) : null,
+      localStorage.getItem('drop') ? act('Disconnect', () => { localStorage.removeItem('drop'); closeSheet(); syncDrop(); }, 'bad') : null));
 }
 
 /* ================= wiring ================= */
@@ -1802,6 +1880,7 @@ $('selTag').addEventListener('click', () => { if (picked().length) tagSheet(pick
 $('selDel').addEventListener('click', () => { const list = picked(); if (list.length) { picking = null; remove(list); } });
 $('selShare').addEventListener('click', () => { if (picked().length) shareMany(picked()); });
 $('gear').addEventListener('click', settingsSheet);
+$('remind').addEventListener('click', () => backup());
 $('sheetClose').addEventListener('click', closeSheet);
 $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) closeSheet(); }); // a tap on the dimmed area
 let typing = 0;
