@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HTML Opener</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HTML Opener">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f1ea; --ink: #1b1a18; --muted: #6b665c; --line: #d9d3c5; --accent: #0b6e4f; --on-accent: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1a18; --ink: #f1ede4; --muted: #a39d90; --line: #38352f; --accent: #4fc79a; --on-accent: #10241c; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column; height: 100dvh;
+    background: var(--bg); color: var(--ink);
+    font: 16px/1.4 -apple-system, system-ui, sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 8px calc(env(safe-area-inset-left) + 12px);
+    border-bottom: 1px solid var(--line);
+  }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 0 18px; border-radius: 10px;
+    background: var(--accent); color: var(--on-accent); font-weight: 600; cursor: pointer;
+  }
+  .btn:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 14px; }
+  .net { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; white-space: nowrap; }
+  .net input { width: 20px; height: 20px; accent-color: var(--accent); }
+  main { flex: 1; min-height: 0; display: flex; }
+  #empty { margin: auto; padding: 24px; text-align: center; max-width: 320px; }
+  #empty h1 { font-size: 22px; margin: 0 0 8px; }
+  #empty p { margin: 0 0 20px; color: var(--muted); }
+  iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <label class="btn">Open<input id="pick" type="file" accept=".html,.htm,.xhtml,text/html"></label>
+  <span id="name"></span>
+  <label class="net" title="Off: the file cannot load or send anything over the internet"><input id="net" type="checkbox">Internet</label>
+</header>
+<main id="main">
+  <div id="empty">
+    <h1>Open an HTML file</h1>
+    <p>The file runs in a locked box on this phone. It cannot read this app's data, and with Internet off it cannot load or send anything.</p>
+    <label class="btn" for="pick">Choose file</label>
+  </div>
+</main>
+<script>
+// Policy placed inside the opened file while Internet is off: inline code and
+// embedded data run, every network load and form post is refused.
+const OFFLINE_POLICY = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; " +
+  "style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; " +
+  "media-src data: blob:; form-action 'none'; base-uri 'none'";
+const LEFT_PAGE = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">' +
+  '<body style="font:16px -apple-system,sans-serif;padding:24px">This file tried to open another page. ' +
+  'It was stopped. Turn Internet on and open the file again if you trust it.';
+
+const main = document.getElementById('main');
+const pick = document.getElementById('pick');
+const net = document.getElementById('net');
+const nameEl = document.getElementById('name');
+let current = null; // { name, html }
+
+// The meta tag must come right after the doctype: before it, the page drops to quirks mode.
+function withPolicy(html) {
+  const meta = '<meta http-equiv="Content-Security-Policy" content="' + OFFLINE_POLICY + '">';
+  const m = html.match(/^\uFEFF?\s*<!doctype[^>]*>/i);
+  return m ? m[0] + meta + html.slice(m[0].length) : meta + html;
+}
+
+function show(html, guard) {
+  const frame = document.createElement('iframe');
+  // No allow-same-origin: the file gets its own empty origin, so it cannot reach
+  // this app's storage, cookies or service worker.
+  frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
+  frame.title = 'Opened file';
+  frame.srcdoc = html;
+  if (guard) {
+    let loads = 0;
+    // A second load means the file moved the frame to another address.
+    frame.addEventListener('load', () => { if (++loads > 1) show(LEFT_PAGE, false); });
+  }
+  main.replaceChildren(frame);
+}
+
+function render() {
+  if (!current) return;
+  nameEl.textContent = current.name;
+  show(net.checked ? current.html : withPolicy(current.html), !net.checked);
+}
+
+pick.addEventListener('change', async () => {
+  const file = pick.files[0];
+  if (!file) return;
+  current = { name: file.name, html: await file.text() };
+  pick.value = '';
+  render();
+});
+net.addEventListener('change', render);
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
