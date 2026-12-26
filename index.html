@@ -303,14 +303,14 @@ function when(t) {
 }
 
 let toastTimer = 0;
-function toast(text, act, fn) {
+function toast(text, act, fn, stay) {
   clearTimeout(toastTimer);
   $('toastText').textContent = text;
   $('toastAct').hidden = !act;
   $('toastAct').textContent = act || '';
   $('toastAct').onclick = () => { $('toast').hidden = true; fn(); };
   $('toast').hidden = false;
-  toastTimer = setTimeout(() => { $('toast').hidden = true; }, act ? 6000 : 2600);
+  if (!stay) toastTimer = setTimeout(() => { $('toast').hidden = true; }, act ? 6000 : 2600);
 }
 
 function openSheet(title, ...nodes) {
@@ -657,15 +657,116 @@ function backup() {
   return shareOrSave(new File([body], 'html-opener-backup-' + new Date().toISOString().slice(0, 10) + '.json', { type: 'application/json' }));
 }
 
-async function sendToMac(f) {
+// A PDF made of one JPEG picture per page. Each page is as wide as A4 and as tall as its picture.
+function buildPdf(pages) {
+  const enc = new TextEncoder(), parts = [], at = [];
+  let len = 0;
+  const push = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const obj = (n, body) => { at[n] = len; push(n + ' 0 obj\n'); body(); push('\nendobj\n'); };
+  push('%PDF-1.4\n');
+  obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => push('<< /Type /Pages /Count ' + pages.length + ' /Kids [' + pages.map((_, i) => (3 + 3 * i) + ' 0 R').join(' ') + '] >>'));
+  pages.forEach((p, i) => {
+    const W = 595.28, H = +(W * p.h / p.w).toFixed(2), draw = 'q ' + W + ' 0 0 ' + H + ' 0 0 cm /Im0 Do Q';
+    obj(3 + 3 * i, () => push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /Im0 ' + (5 + 3 * i) + ' 0 R >> >> /Contents ' + (4 + 3 * i) + ' 0 R >>'));
+    obj(4 + 3 * i, () => push('<< /Length ' + draw.length + ' >>\nstream\n' + draw + '\nendstream'));
+    obj(5 + 3 * i, () => {
+      push('<< /Type /XObject /Subtype /Image /Width ' + p.w + ' /Height ' + p.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + p.bytes.length + ' >>\nstream\n');
+      push(p.bytes);
+      push('\nendstream');
+    });
+  });
+  const xref = len, count = 3 + 3 * pages.length;
+  push('xref\n0 ' + count + '\n0000000000 65535 f \n');
+  for (let n = 1; n < count; n++) push(String(at[n]).padStart(10, '0') + ' 00000 n \n');
+  push('trailer\n<< /Size ' + count + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  return new Blob(parts, { type: 'application/pdf' });
+}
+
+// The drawing library is loaded the first time it is needed.
+function loadDrawLib() {
+  if (window.html2canvas) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const tag = el('script', { src: 'vendor/html2canvas-pro.min.js' });
+    tag.onload = res; tag.onerror = rej;
+    document.head.append(tag);
+  });
+}
+// kind: 'pdf' (the whole page, cut into pages) or 'png' (what is on screen now).
+async function snapshot(kind) {
+  closeSheet();
+  const v = view;
+  v.pages = []; v.snapKind = kind;
+  toast(kind === 'pdf' ? 'Making the PDF' : 'Taking the picture', null, null, true);
+  try { await loadDrawLib(); } catch (e) { return toast('Open the app once with internet, then try again'); }
+  if (view === v) cmd('dom');
+}
+// The file's own frame cannot be drawn from outside, so its still copy is laid out again in
+// a hidden frame that the app can read. That frame runs no scripts and keeps the file's
+// network rule, so the copy stays as harmless as a picture.
+async function draw(d) {
+  const v = view, pdf = v.snapKind === 'pdf';
+  const w = clamp(num(d.w), 200, 2400), h = clamp(num(d.h), 200, 4000);
+  const box = el('iframe', { sandbox: 'allow-same-origin', 'aria-hidden': 'true', tabindex: '-1', title: '',
+    style: 'position:fixed;left:-20000px;top:0;border:0;width:' + w + 'px;height:' + h + 'px' });
+  box.srcdoc = (d.strict ? '<!doctype html>' : '') + (v.file.net ? '' : CSP_META) + String(d.html);
+  await new Promise((res) => { box.onload = res; document.body.append(box); });
+  try {
+    const doc = box.contentDocument, de = doc.documentElement, body = doc.body;
+    if (doc.fonts && doc.fonts.ready) await Promise.race([doc.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
+    const clear = (c) => !c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)';
+    let bg = getComputedStyle(body || de).backgroundColor;
+    if (clear(bg)) bg = getComputedStyle(de).backgroundColor;
+    if (clear(bg)) bg = '#ffffff';
+    const W = Math.max(de.scrollWidth, w), H = Math.max(de.scrollHeight, body ? body.scrollHeight : 0, h);
+    const scale = clamp(1500 / W, 1, 2), pageH = pdf ? Math.round(W * 1.4142) : h;
+    const top = pdf ? 0 : clamp(num(d.y), 0, Math.max(0, H - h)), total = pdf ? Math.min(80, Math.ceil(H / pageH)) : 1;
+    // Several pages are drawn in one pass, kept under the canvas size a phone allows.
+    const per = clamp(Math.floor(12e6 / (W * scale * pageH * scale)), 1, 6);
+    for (let done = 0; done < total; done += per) {
+      if (view !== v) return;
+      const count = Math.min(per, total - done);
+      toast(pdf ? 'Making the PDF: page ' + (done + 1) + ' of ' + total : 'Taking the picture', null, null, true);
+      const canvas = await window.html2canvas(de, { x: 0, y: top + done * pageH, width: W, height: pdf ? Math.min(count * pageH, H - done * pageH) : pageH,
+        windowWidth: w, windowHeight: h, scale, backgroundColor: bg, useCORS: true, logging: false });
+      for (let k = 0; k < count; k++) {
+        const sh = Math.min(Math.round(pageH * scale), canvas.height - Math.round(k * pageH * scale));
+        if (sh <= 0) break;
+        const pc = el('canvas', { width: canvas.width, height: sh }), cx = pc.getContext('2d');
+        cx.fillStyle = bg; cx.fillRect(0, 0, pc.width, pc.height);
+        cx.drawImage(canvas, 0, -Math.round(k * pageH * scale));
+        const blob = await new Promise((res) => pc.toBlob(res, pdf ? 'image/jpeg' : 'image/png', 0.86));
+        v.pages.push({ w: pc.width, h: pc.height, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      }
+    }
+  } finally { box.remove(); }
+  if (view === v) snapReady();
+}
+function snapReady() {
+  const v = view, pages = v.pages.filter(Boolean);
+  if (!pages.length) return toast('Nothing was drawn');
+  const stem = (label(v.file).replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'page').slice(0, 80);
+  const pdf = v.snapKind === 'pdf';
+  const file = pdf ? new File([buildPdf(pages)], stem + '.pdf', { type: 'application/pdf' }) : new File([pages[0].bytes], stem + '.png', { type: 'image/png' });
+  v.lastSnap = file;
+  $('toast').hidden = true;
+  openSheet(pdf ? 'PDF ready' : 'Picture ready',
+    el('p', { id: 'snapNote', text: pdf ? pages.length + (pages.length === 1 ? ' page, ' : ' pages, ') + kb(file.size) + '. Pages are pictures, so the text in them cannot be selected.' : pages[0].w + ' by ' + pages[0].h + ' pixels, ' + kb(file.size) }),
+    el('div', { class: 'acts' },
+      act(pdf ? 'Share PDF' : 'Share picture', () => shareOrSave(file), 'go wide'),
+      localStorage.getItem('drop') ? act('Send to Mac', () => sendBlobToMac(file.name, file), 'wide') : null,
+      pdf ? act('Use the print sheet instead', () => { closeSheet(); cmd('print'); }, 'wide') : null));
+}
+
+function sendToMac(f) { return sendBlobToMac(/\.x?html?$/i.test(f.name) ? f.name : f.name + '.html', f.html); }
+async function sendBlobToMac(name, body) {
   const base = localStorage.getItem('drop');
   if (!base) return toast('Connect Drop first');
   closeSheet();
   toast('Sending to Mac');
   try {
-    // Sent as plain text so the browser makes one simple request the Mac answers directly.
-    const name = /\.x?html?$/i.test(f.name) ? f.name : f.name + '.html';
-    const res = await fetch(base + 'up?name=' + encodeURIComponent(name), { method: 'POST', body: new Blob([f.html], { type: 'text/plain' }) });
+    // Labelled as plain text so the browser makes one simple request the Mac answers directly.
+    const res = await fetch(base + 'up?name=' + encodeURIComponent(name), { method: 'POST', body: new Blob([body], { type: 'text/plain' }) });
     toast(res.ok ? 'Sent to Mac: Downloads/drop' : 'Mac refused the file');
   } catch (e) { toast('Mac not reachable'); }
 }
@@ -711,7 +812,7 @@ function HELPER(cfg) {
   var me = document.currentScript;
   if (me) me.remove();
   var de = document.documentElement;
-  var send = function (t, d) { d = d || {}; d.__ho = cfg.up; d.t = t; parent.postMessage(d, '*'); };
+  var send = function (t, d, move) { d = d || {}; d.__ho = cfg.up; d.t = t; parent.postMessage(d, '*', move || []); };
 
   function fmt(v) {
     if (v instanceof Error) return v.stack || v.message;
@@ -781,6 +882,23 @@ function HELPER(cfg) {
     }
   }
 
+  // A still copy of the page as it looks now, for the app to draw: scripts removed,
+  // and each canvas replaced by a picture of what it shows.
+  function still() {
+    var copy = de.cloneNode(true), live = document.querySelectorAll('canvas'), dead = copy.querySelectorAll('canvas');
+    for (var i = 0; i < live.length && i < dead.length; i++) {
+      try {
+        var im = document.createElement('img');
+        im.src = live[i].toDataURL();
+        im.className = dead[i].className; im.style.cssText = dead[i].style.cssText;
+        im.width = live[i].clientWidth; im.height = live[i].clientHeight;
+        dead[i].parentNode.replaceChild(im, dead[i]);
+      } catch (e) { /* a canvas that cannot be read stays empty */ }
+    }
+    [].forEach.call(copy.querySelectorAll('script,noscript,meta[http-equiv]'), function (n) { n.remove(); });
+    return copy.outerHTML;
+  }
+
   var marks = [], cur = -1, lastQ = '';
   function find(q, step) {
     if (q !== lastQ) {
@@ -821,6 +939,7 @@ function HELPER(cfg) {
     if (d.c === 'scroll') scrollTo(0, d.p * Math.max(0, de.scrollHeight - innerHeight));
     if (d.c === 'top') scrollTo({ top: 0, behavior: 'smooth' });
     if (d.c === 'print') print();
+    if (d.c === 'dom') send('dom', { html: still(), strict: document.compatMode !== 'BackCompat', y: scrollY, w: innerWidth, h: innerHeight });
     if (d.c === 'find') find(String(d.q || ''), d.step);
     if (d.c === 'heading') { var h = document.querySelectorAll('h1,h2,h3')[d.i]; if (h) h.scrollIntoView({ block: 'start' }); }
     if (d.c === 'outline') send('outline', { list: [].slice.call(document.querySelectorAll('h1,h2,h3'), 0, 300).map(function (x) { return { l: +x.tagName[1], t: (x.textContent || '').trim().slice(0, 100) }; }) });
@@ -874,7 +993,7 @@ function layout() {
 
 function paint() {
   const f = view.file;
-  Object.assign(view, { up: rnd(), down: rnd(), autoW: 0, tries: 0, logs: [], blocked: new Set(), m: null, found: null, restored: false });
+  Object.assign(view, { up: rnd(), down: rnd(), autoW: 0, tries: 0, logs: [], blocked: new Set(), m: null, found: null, restored: false, pages: null });
   const cfg = { up: view.up, down: view.down, reflow: { phone: 'always', auto: 'auto' }[view.mode] || '', css: PHONE_CSS };
   // "<" is escaped so no text in the settings can close the script tag early.
   const helper = '<script>(' + HELPER + ')(' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ')<\/script>';
@@ -991,6 +1110,7 @@ const onMsg = {
     $('banner').hidden = false;
   },
   link(d) { linkTapped(String(d.href)); },
+  dom(d) { draw(d).catch((e) => toast('Could not draw this page: ' + String(e.message || e).slice(0, 120))); },
   found(d) { view.found = { n: num(d.n), i: num(d.i) }; $('findCount').textContent = view.found.n ? view.found.i + '/' + view.found.n : '0'; },
   outline(d) { outlineSheet(Array.isArray(d.list) ? d.list : []); },
 };
@@ -1081,14 +1201,15 @@ function viewMenu() {
       act('Source', showSource),
       act(logs ? 'Console (' + logs + ')' : 'Console', consoleSheet),
       act('Share file', () => share(f)),
-      act('Save as PDF', () => { closeSheet(); cmd('print'); toast('In the print sheet, tap Share to save a PDF'); }),
+      act('Save as PDF', () => snapshot('pdf')),
+      act('Share as picture', () => snapshot('png')),
       act('Copy text', async () => { await navigator.clipboard.writeText(stats(f).text); closeSheet(); toast('Text copied'); }),
       act('Info', () => infoSheet(f)),
       localStorage.getItem('drop') ? act('Send to Mac', () => sendToMac(f), 'wide') : null));
 }
 
 /* ================= Drop ================= */
-let dropState = 'none', dropNote = '', syncing = false;
+let dropState = 'none', dropNote = '', syncing = false, dropFails = 0, dropErr = '';
 function paintDrop() {
   $('drop').className = 'drop ' + dropState;
   $('dropName').textContent = dropState === 'none' ? 'Drop from Mac' : dropState === 'ok' ? 'Drop connected' : 'Drop: Mac not reachable';
@@ -1110,21 +1231,25 @@ async function syncDrop() {
   syncing = true;
   let added = 0;
   try {
-    const items = await (await get(base + 'items', 4000)).json();
+    const items = await (await get(base + 'items', 8000)).json();
     const skip = JSON.parse(localStorage.getItem('dropSkip') || '[]');
     const pages = items.filter((it) => it.kind === 'file' && DROP_TYPES.test(it.name));
     for (const it of pages) {
       const key = it.name + '|' + it.size;
       if (skip.includes(key) || files.some((f) => f.dropKey === key)) continue;
-      const text = await (await get(base + 'f/' + it.i, 30000)).text();
-      await save(it.name, toHtml(it.name, text), { src: 'drop', dropKey: key });
-      added++;
+      try {
+        const text = await (await get(base + 'f/' + it.i, 30000)).text();
+        await save(it.name, toHtml(it.name, text), { src: 'drop', dropKey: key });
+        added++;
+      } catch (e) { /* this file stays on the Mac until the next check */ }
     }
-    dropState = 'ok';
+    dropState = 'ok'; dropFails = 0; dropErr = '';
     dropNote = added ? added + ' new' : pages.length ? 'Up to date' : 'Nothing shared';
   } catch (e) {
     dropState = 'off';
     dropNote = 'Retry';
+    dropFails++;
+    dropErr = (e.name === 'AbortError' ? 'no answer in 8 seconds' : String(e.message || e)) + ' from ' + new URL(base).host;
   }
   syncing = false;
   if (added && !view) render(); else paintDrop();
@@ -1141,6 +1266,7 @@ function dropSheet() {
   const err = el('p', { class: 'err' });
   openSheet('Drop from Mac',
     el('p', { text: 'Paste the link of your paired Drop page. Pages shared from the Mac then appear here by themselves, on the same wifi.' }),
+    dropErr ? el('p', { class: 'err', id: 'dropErr', text: 'Last check failed: ' + dropErr + '.' }) : null,
     box, err,
     el('div', { class: 'acts' },
       act('Paste', async () => {
@@ -1170,8 +1296,9 @@ let typing = 0;
 $('q').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(render, 150); });
 $('sort').addEventListener('change', () => { set.sort = $('sort').value; saveSet(); render(); });
 $('drop').addEventListener('click', () => {
-  if (dropState === 'off') { dropNote = 'Checking'; paintDrop(); return syncDrop(); }
-  dropSheet();
+  if (dropState === 'off' && dropFails < 2) { dropNote = 'Checking'; paintDrop(); return syncDrop(); }
+  dropSheet(); // after repeated failures the sheet shows the reason and lets the link be replaced
+  if (dropState === 'off') syncDrop();
 });
 
 $('back').addEventListener('click', () => history.back());
@@ -1208,9 +1335,11 @@ document.addEventListener('visibilitychange', () => {
 let dropTick = 0;
 setInterval(() => {
   if (document.hidden || view || !localStorage.getItem('drop')) return;
-  if (dropState !== 'off' || ++dropTick % 6 === 0) syncDrop();
+  // After a failure the first three retries come every 5 s, later ones every 30 s.
+  if (dropState !== 'off' || dropFails < 4 || ++dropTick % 6 === 0) syncDrop();
 }, 5000);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// No offline copy on a development address, where it would hide every edit.
+if ('serviceWorker' in navigator && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
