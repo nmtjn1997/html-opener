@@ -51,7 +51,9 @@
 
   /* Home */
   .top { display: flex; align-items: center; gap: 8px; padding: calc(var(--top) + 12px) var(--side) 10px; }
-  .top h1 { flex: 1; margin: 0; font-size: 28px; font-weight: 760; letter-spacing: -0.02em; }
+  .top h1 { flex: 1; min-width: 0; margin: 0; font-size: 28px; font-weight: 760; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #fresh.busy svg { animation: turn 0.8s linear infinite; }
+  @keyframes turn { to { transform: rotate(360deg); } }
   .tools { display: flex; gap: 8px; padding: 0 var(--side) 10px; }
   .search { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: var(--card); color: var(--muted); }
   .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: 16px; }
@@ -198,6 +200,7 @@
 <section id="home" class="screen">
   <header class="top">
     <h1>HTML Opener</h1>
+    <button id="fresh" class="icon" aria-label="Reload the app with the newest version"></button>
     <button id="gear" class="icon" aria-label="Settings"></button>
     <button id="add" class="pill go">Add</button>
   </header>
@@ -308,8 +311,8 @@ const DOC_CSS = 'body{font:16px/1.55 -apple-system,system-ui,sans-serif;margin:0
   'table{border-collapse:collapse;font-size:14px}th,td{border:1px solid #d6d2c8;padding:6px 10px;text-align:left}th{background:#f4f1ea}' +
   '.art{display:grid;place-items:center;min-height:90vh}.art svg{max-width:100%;height:auto}a{color:#0b6e4f}';
 const BLANK = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Untitled</title>\n<style>\n  body { font: 17px/1.5 -apple-system, sans-serif; margin: 24px; }\n</style>\n</head>\n<body>\n<h1>Untitled</h1>\n<p>Start here.</p>\n</body>\n</html>\n';
-const VERSION = '5.1';
-const NEWS = ['PDF pages are drawn one at a time and no longer cut a line of text in half.', 'Save as PDF now builds a real PDF and opens the share sheet.', 'Reader view, text size, night colours, auto-scroll and bookmarks.',
+const VERSION = '5.2';
+const NEWS = ['A reload button on the home page gets the newest version of the app.', 'PDF pages are drawn one at a time and no longer cut a line of text in half.', 'Save as PDF now builds a real PDF and opens the share sheet.', 'Reader view, text size, night colours, auto-scroll and bookmarks.',
   'Tags, multi-select, trash, version history and notes.', 'Console prompt, network log, element inspector and page check.',
   'Markdown, text and long-picture export. Pictures open as pages.', 'Accent colours, action search, keyboard shortcuts and a help page.'];
 const TIPS = ['Auto view narrows a wide page to fit the phone. The Desktop button shows the whole layout, scaled down.',
@@ -329,6 +332,7 @@ const SVG = (d) => '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" 
 const ICON = {
   back: SVG('<path d="M12.5 4 6.5 10l6 6"/>'),
   more: SVG('<circle cx="4" cy="10" r="1.3" fill="currentColor"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><circle cx="16" cy="10" r="1.3" fill="currentColor"/>'),
+  fresh: SVG('<path d="M16 10a6 6 0 1 1-1.8-4.3"/><path d="M16 3.5v3.2h-3.2"/>'),
   gear: SVG('<path d="M3 6h9m4 0h1M3 14h3m4 0h7"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>'),
   search: SVG('<circle cx="9" cy="9" r="5"/><path d="m13 13 4 4"/>'),
   close: SVG('<path d="M5 5l10 10M15 5 5 15"/>'),
@@ -1058,6 +1062,25 @@ function histSheet() {
 }
 const listSheet = (title, lines) => openSheet(title, el('div', { class: 'logs', id: 'lines' }, ...lines.map((t) => el('div', { text: t, style: 'font:14px/1.45 -apple-system,system-ui,sans-serif' }))));
 
+// Loads the newest version of the app: the saved offline copy is thrown away only after the
+// new page has arrived, so with no internet the current version stays. Files are not touched.
+async function hardReload() {
+  if ($('fresh').classList.contains('busy')) return;
+  $('fresh').classList.add('busy');
+  toast('Getting the newest version', null, null, true);
+  try {
+    const res = await fetch('index.html?fresh=' + Date.now(), { cache: 'reload', signal: AbortSignal.timeout(10000) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (window.caches) for (const k of await caches.keys()) if (k.startsWith('html-opener')) await caches.delete(k);
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) await reg.update().catch(() => {});
+    location.reload();
+  } catch (e) {
+    $('fresh').classList.remove('busy');
+    toast('No internet, so the current version stays');
+  }
+}
+
 /* ================= settings ================= */
 function settingsSheet() {
   let armed = false;
@@ -1099,6 +1122,7 @@ function settingsSheet() {
       act('Recently opened', histSheet),
       act('Help', () => listSheet('Help', TIPS)),
       act('What is new', () => listSheet('What is new in ' + VERSION, NEWS)),
+      act('Reload the app', () => { closeSheet(); hardReload(); }),
       act('Copy diagnostics', async () => { await navigator.clipboard.writeText(diagnostics()); toast('Diagnostics copied'); }),
       wipe),
     el('p', { id: 'ver', text: 'HTML Opener ' + VERSION }));
@@ -2002,7 +2026,7 @@ function dropSheet() {
 }
 
 /* ================= wiring ================= */
-$('gear').innerHTML = ICON.gear; $('back').innerHTML = ICON.back; $('more').innerHTML = ICON.more;
+$('gear').innerHTML = ICON.gear; $('fresh').innerHTML = ICON.fresh; $('back').innerHTML = ICON.back; $('more').innerHTML = ICON.more;
 $('qIcon').innerHTML = ICON.search; $('sheetClose').innerHTML = ICON.close; $('unfull').innerHTML = ICON.full;
 
 $('add').addEventListener('click', addSheet);
@@ -2012,6 +2036,7 @@ $('selTag').addEventListener('click', () => { if (picked().length) tagSheet(pick
 $('selDel').addEventListener('click', () => { const list = picked(); if (list.length) { picking = null; remove(list); } });
 $('selShare').addEventListener('click', () => { if (picked().length) shareMany(picked()); });
 $('gear').addEventListener('click', settingsSheet);
+$('fresh').addEventListener('click', hardReload);
 $('remind').addEventListener('click', () => backup());
 $('sheetClose').addEventListener('click', closeSheet);
 $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) closeSheet(); }); // a tap on the dimmed area
