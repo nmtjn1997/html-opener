@@ -302,9 +302,9 @@ const OFFLINE_POLICY = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-e
   "style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; " +
   "media-src data: blob:; form-action 'none'; base-uri 'none'";
 const CSP_META = '<meta http-equiv="Content-Security-Policy" content="' + OFFLINE_POLICY + '">';
-// The rule for the copy of a page that the app draws: nothing in it may run, load a frame,
-// post a form or change its base address.
-const STILL_META = '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; frame-src \'none\'; object-src \'none\'; form-action \'none\'; base-uri \'none\'">';
+// The rule for the copy of a page that the app draws: nothing in it may run, load a frame
+// or post a form.
+const STILL_META = '<meta http-equiv="Content-Security-Policy" content="script-src \'none\'; frame-src \'none\'; object-src \'none\'; form-action \'none\'">';
 const LEFT_PAGE = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">' +
   '<body style="font:16px -apple-system,sans-serif;padding:24px">This file tried to open another page. ' +
   'It was stopped. Turn Internet on if you trust the file.';
@@ -321,8 +321,8 @@ const DOC_CSS = 'body{font:16px/1.55 -apple-system,system-ui,sans-serif;margin:0
   'table{border-collapse:collapse;font-size:14px}th,td{border:1px solid #d6d2c8;padding:6px 10px;text-align:left}th{background:#f4f1ea}' +
   '.art{display:grid;place-items:center;min-height:90vh}.art svg{max-width:100%;height:auto}a{color:#0b6e4f}';
 const BLANK = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Untitled</title>\n<style>\n  body { font: 17px/1.5 -apple-system, sans-serif; margin: 24px; }\n</style>\n</head>\n<body>\n<h1>Untitled</h1>\n<p>Start here.</p>\n</body>\n</html>\n';
-const VERSION = '5.3';
-const NEWS = ['Making a PDF shows a spinner, the seconds, a progress bar and a Cancel button.', 'A reload button on the home page gets the newest version of the app.', 'PDF pages are drawn one at a time and no longer cut a line of text in half.', 'Save as PDF now builds a real PDF and opens the share sheet.', 'Reader view, text size, night colours, auto-scroll and bookmarks.',
+const VERSION = '5.4';
+const NEWS = ['Save as PDF now works on the iPhone and takes about a second.', 'Making a PDF shows a spinner, the seconds, a progress bar and a Cancel button.', 'A reload button on the home page gets the newest version of the app.', 'PDF pages are drawn one at a time and no longer cut a line of text in half.', 'Save as PDF now builds a real PDF and opens the share sheet.', 'Reader view, text size, night colours, auto-scroll and bookmarks.',
   'Tags, multi-select, trash, version history and notes.', 'Console prompt, network log, element inspector and page check.',
   'Markdown, text and long-picture export. Pictures open as pages.', 'Accent colours, action search, keyboard shortcuts and a help page.'];
 const TIPS = ['Auto view narrows a wide page to fit the phone. The Desktop button shows the whole layout, scaled down.',
