@@ -112,6 +112,13 @@
   #viewer.full .bar, #viewer.full #prog { display: none; }
   #unfull { position: absolute; right: 14px; bottom: calc(var(--bottom) + 8px); width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; background: rgb(18 18 17 / 0.72); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 
+  #steps { position: absolute; right: 14px; bottom: calc(var(--bottom) + 62px); display: grid; gap: 8px; }
+  #steps button { width: 44px; height: 44px; border-radius: 22px; background: rgb(18 18 17 / 0.72); color: #fff; font-size: 14px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .pbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; pointer-events: none; }
+  .pbar i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: 0 0; }
+  #cont b { color: var(--accent); }
+  .pill.grow { flex: 1; min-width: 0; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; }
+
   /* Source */
   #srcBody { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
   #srcLines { margin: 0; padding: 8px 12px 40px 56px; font: 12px/1.5 var(--mono); }
@@ -185,6 +192,7 @@
   </div>
   <div class="scroll">
     <button id="drop" class="drop"><i></i><b id="dropName">Drop from Mac</b><span id="dropNote">Connect</span></button>
+    <button id="cont" class="drop" hidden><b id="contName"></b><span id="contNote"></span><span>Continue</span></button>
     <div id="list"></div>
     <div id="empty" class="hint">
       <h2>No files yet</h2>
@@ -214,7 +222,17 @@
     <button id="bannerAllow" class="pill go">Allow</button>
     <button id="bannerHide" class="pill">Hide</button>
   </div>
+  <div id="autobar" class="strip" hidden>
+    <span id="autoSpeed"></span>
+    <button id="autoSlow" class="pill">Slower</button>
+    <button id="autoFast" class="pill">Faster</button>
+    <button id="autoStop" class="pill go">Stop</button>
+  </div>
   <div id="stage"></div>
+  <div id="steps" hidden>
+    <button id="stepUp" aria-label="Page up">&#9650;</button>
+    <button id="stepDown" aria-label="Page down">&#9660;</button>
+  </div>
   <button id="unfull" hidden aria-label="Leave full screen"></button>
 </section>
 
@@ -485,14 +503,16 @@ function card(f) {
     const t = f.size > PREVIEW_LIMIT ? el('span', { class: 'thumb plain', text: '</>' }) : el('span', { class: 'thumb', 'data-id': id });
     if (f.size <= PREVIEW_LIMIT) thumbs.observe(t);
     open.append(t, txt);
-    return el('div', { class: 'card' }, open, marks, dots);
+    return el('div', { class: 'card' }, open, marks, dots, el('span', { class: 'pbar' }, el('i')));
   }
   open.append(el('span', { class: 'tag', text: '</>' }), txt, marks);
-  return el('div', { class: 'card' }, open, dots);
+  return el('div', { class: 'card' }, open, dots, el('span', { class: 'pbar' }, el('i')));
 }
 function fill(node, f) {
   node.querySelector('.txt b').textContent = label(f);
-  node.querySelector('.txt small').textContent = [when(f.used), kb(f.size)].join(' · ');
+  const part = f.p > 0.02 && f.p < 0.98 ? f.p : 0; // how far the file has been read
+  node.querySelector('.txt small').textContent = [when(f.used), kb(f.size), part ? Math.round(part * 100) + '%' : ''].filter(Boolean).join(' · ');
+  node.querySelector('.pbar i').style.transform = 'scaleX(' + part + ')';
   node.querySelector('.marks').replaceChildren(...marksOf(f));
   node.querySelector('.open').setAttribute('aria-label', 'Open ' + label(f));
   node.querySelector('.dots').setAttribute('aria-label', 'More for ' + label(f));
@@ -521,6 +541,7 @@ function render() {
   $('empty').hidden = files.length > 0;
   $('none').hidden = !(files.length && !list.length);
   $('sort').value = set.sort;
+  paintCont();
   paintDrop();
 }
 
@@ -899,6 +920,28 @@ function HELPER(cfg) {
     return copy.outerHTML;
   }
 
+  // Styles the app adds to the page: text size, night colours, the user's own CSS.
+  function setDyn(css) {
+    var st = document.getElementById('__ho_dyn');
+    if (!st) { st = document.createElement('style'); st.id = '__ho_dyn'; (document.head || de).appendChild(st); }
+    st.textContent = css;
+  }
+  if (cfg.dyn) setDyn(cfg.dyn);
+
+  var autoTimer = 0;
+  function auto(speed) {
+    clearInterval(autoTimer); autoTimer = 0;
+    if (!speed) return;
+    var last = Date.now(), owed = 0;
+    autoTimer = setInterval(function () {
+      var now = Date.now();
+      owed += speed * (now - last) / 1000; last = now;
+      var step = Math.floor(owed);
+      if (step) { owed -= step; scrollBy(0, step); }
+      if (scrollY + innerHeight >= de.scrollHeight - 1) { clearInterval(autoTimer); autoTimer = 0; send('autoend'); }
+    }, 16);
+  }
+
   var marks = [], cur = -1, lastQ = '';
   function find(q, step) {
     if (q !== lastQ) {
@@ -939,6 +982,9 @@ function HELPER(cfg) {
     if (d.c === 'scroll') scrollTo(0, d.p * Math.max(0, de.scrollHeight - innerHeight));
     if (d.c === 'top') scrollTo({ top: 0, behavior: 'smooth' });
     if (d.c === 'print') print();
+    if (d.c === 'css') setDyn(String(d.css || ''));
+    if (d.c === 'auto') auto(+d.v || 0);
+    if (d.c === 'page') scrollBy({ top: (d.dir < 0 ? -1 : 1) * innerHeight * 0.9, behavior: 'smooth' });
     if (d.c === 'dom') send('dom', { html: still(), strict: document.compatMode !== 'BackCompat', y: scrollY, w: innerWidth, h: innerHeight });
     if (d.c === 'find') find(String(d.q || ''), d.step);
     if (d.c === 'heading') { var h = document.querySelectorAll('h1,h2,h3')[d.i]; if (h) h.scrollIntoView({ block: 'start' }); }
@@ -978,7 +1024,7 @@ function layout() {
   if (!view || !view.frame) return;
   const W = $('stage').clientWidth, H = $('stage').clientHeight;
   if (!W) return;
-  const base = view.mode === 'desktop' ? Math.max(W, DESKTOP_WIDTH) : view.mode === 'auto' ? Math.max(W, view.autoW || 0) : W;
+  const base = view.mode === 'desktop' ? Math.max(W, view.file.deskW || DESKTOP_WIDTH) : view.mode === 'auto' ? Math.max(W, view.autoW || 0) : W;
   const inner = Math.round(base / view.zoom); // the width the file lays itself out in
   const scale = W / inner;
   view.scale = scale;
@@ -986,7 +1032,7 @@ function layout() {
   view.frame.style.height = Math.ceil(H / scale) + 'px';
   view.frame.style.transform = scale === 1 ? '' : 'scale(' + scale + ')';
   const names = { auto: 'Auto', phone: 'Phone', desktop: 'Desktop' };
-  $('vsub').textContent = names[view.mode] + ' · ' + Math.round(scale * 100) + '%' + (view.file.net ? ' · online' : '');
+  $('vsub').textContent = (view.reader ? 'Reader · ' : '') + names[view.mode] + ' · ' + Math.round(scale * 100) + '%' + (view.file.net ? ' · online' : '');
   $('desk').classList.toggle('on', view.mode === 'desktop');
   $('desk').setAttribute('aria-pressed', view.mode === 'desktop');
 }
@@ -994,7 +1040,7 @@ function layout() {
 function paint() {
   const f = view.file;
   Object.assign(view, { up: rnd(), down: rnd(), autoW: 0, tries: 0, logs: [], blocked: new Set(), m: null, found: null, restored: false, pages: null });
-  const cfg = { up: view.up, down: view.down, reflow: { phone: 'always', auto: 'auto' }[view.mode] || '', css: PHONE_CSS };
+  const cfg = { up: view.up, down: view.down, reflow: { phone: 'always', auto: 'auto' }[view.mode] || '', css: PHONE_CSS, dyn: dynCss(f) };
   // "<" is escaped so no text in the settings can close the script tag early.
   const helper = '<script>(' + HELPER + ')(' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ')<\/script>';
   const frame = document.createElement('iframe');
@@ -1002,7 +1048,7 @@ function paint() {
   // this app's storage, the other saved files or the Drop link.
   frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
   frame.title = 'Opened file';
-  frame.srcdoc = inject(f.html, (f.net ? '' : CSP_META) + helper);
+  frame.srcdoc = inject(view.reader ? readerHtml(f) : f.html, (f.net ? '' : CSP_META) + helper);
   if (!f.net) {
     let loads = 0;
     // A second load means the file moved the frame to another address.
@@ -1010,7 +1056,7 @@ function paint() {
   }
   view.frame = frame;
   $('stage').replaceChildren(frame);
-  $('stage').style.filter = f.inv ? 'invert(1) hue-rotate(180deg)' : '';
+  $('autobar').hidden = true;
   $('vname').textContent = label(f);
   $('prog').firstElementChild.style.transform = 'scaleX(0)';
   $('banner').hidden = true;
@@ -1023,7 +1069,9 @@ function openFile(f) {
   const first = !view;
   f.fresh = false; f.used = Date.now();
   put(f);
+  f.opens = (f.opens || 0) + 1;
   view = { file: f, mode: f.mode || set.mode, zoom: f.zoom || 1 };
+  if (set.awake) keepAwake(true);
   $('home').hidden = true;
   $('viewer').hidden = false;
   if (first) history.pushState({ viewer: true }, '');
@@ -1033,6 +1081,9 @@ function openFile(f) {
 
 function closeFile() {
   put(view.file); // also stores the reading position
+  cmd('auto', { v: 0 });
+  keepAwake(false);
+  $('steps').hidden = true;
   view = null;
   closeSheet();
   $('stage').replaceChildren();
@@ -1063,6 +1114,7 @@ function setNet(on) {
 function setFull(on) {
   $('viewer').classList.toggle('full', on);
   $('unfull').hidden = !on;
+  $('steps').hidden = !on;
   closeSheet();
 }
 
@@ -1111,6 +1163,7 @@ const onMsg = {
   },
   link(d) { linkTapped(String(d.href)); },
   dom(d) { draw(d).catch((e) => toast('Could not draw this page: ' + String(e.message || e).slice(0, 120))); },
+  autoend() { $('autobar').hidden = true; toast('Reached the end'); },
   found(d) { view.found = { n: num(d.n), i: num(d.i) }; $('findCount').textContent = view.found.n ? view.found.i + '/' + view.found.n : '0'; },
   outline(d) { outlineSheet(Array.isArray(d.list) ? d.list : []); },
 };
@@ -1182,30 +1235,124 @@ function sourceMode() {
   toast('Saved');
 }
 
+// Every action of the viewer menu, in groups.
+function menuGroups() {
+  const f = view.file, logs = view.logs.length, drop = !!localStorage.getItem('drop');
+  return [
+    ['Read', [
+      ['Find in page', showFind], ['Outline', () => cmd('outline')],
+      [view.reader ? 'Leave reader view' : 'Reader view', toggleReader], ['Bookmarks', marksSheet],
+      ['Auto-scroll', startAuto], ['Full screen', () => setFull(true)], ['Reload', () => { closeSheet(); paint(); }]]],
+    ['Share', [
+      ['Share file', () => share(f)], ['Save as PDF', () => snapshot('pdf')], ['Share as picture', () => snapshot('png')],
+      ['Copy text', async () => { await navigator.clipboard.writeText(stats(f).text); closeSheet(); toast('Text copied'); }],
+      drop && ['Send to Mac', () => sendToMac(f)]]],
+    ['Tools', [['Source', showSource], [logs ? 'Console (' + logs + ')' : 'Console', consoleSheet], ['Info', () => infoSheet(f)]]],
+  ];
+}
+function stepper(id, text, down, up, reset) {
+  const out = el('span', { id, text: text(), style: 'flex:1;text-align:center;font:14px var(--mono)' });
+  const go = (fn) => () => { fn(); out.textContent = text(); };
+  return el('div', { class: 'line' }, act('−', go(down)), out, act('+', go(up)), act('Reset', go(reset)));
+}
 function viewMenu() {
   const f = view.file;
-  const pct = el('span', { id: 'zoomPct', text: Math.round(view.zoom * 100) + '%', style: 'text-align:center;font:14px var(--mono)' });
-  const zoom = (z) => { setZoom(z); pct.textContent = Math.round(view.zoom * 100) + '%'; };
-  const logs = view.logs.length;
+  const groups = menuGroups().flatMap(([name, list]) => [
+    el('div', { class: 'lab', text: name }),
+    el('div', { class: 'acts' }, ...list.filter(Boolean).map(([text, fn]) => act(text, fn)))]);
   openSheet(label(f),
     el('div', { class: 'lab', text: 'View' }),
-    seg([['auto', 'Auto'], ['phone', 'Phone'], ['desktop', 'Desktop']], view.mode, setMode),
-    el('div', { class: 'line' }, act('−', () => zoom(view.zoom - 0.25)), pct, act('+', () => zoom(view.zoom + 0.25)), act('Reset', () => zoom(1))),
+    seg([['auto', 'Auto'], ['phone', 'Phone'], ['desktop', 'Desktop']], view.mode, (m) => { setMode(m); viewMenu(); }),
+    view.mode === 'desktop' ? seg([['768', '768'], ['1024', '1024'], ['1280', '1280'], ['1440', '1440']], String(f.deskW || DESKTOP_WIDTH), (v) => { f.deskW = +v; put(f); layout(); }) : null,
+    el('div', { class: 'lab', text: 'Zoom' }),
+    stepper('zoomPct', () => Math.round(view.zoom * 100) + '%', () => setZoom(view.zoom - 0.25), () => setZoom(view.zoom + 0.25), () => setZoom(1)),
+    el('div', { class: 'lab', text: 'Text size' }),
+    stepper('textPct', () => (f.ts || 100) + '%', () => setText((f.ts || 100) - 10), () => setText((f.ts || 100) + 10), () => setText(100)),
     toggle('Internet for this file', f.net, setNet),
-    toggle('Invert colours', !!f.inv, (v) => { f.inv = v; put(f); $('stage').style.filter = v ? 'invert(1) hue-rotate(180deg)' : ''; }),
-    el('div', { class: 'acts' },
-      act('Find in page', showFind),
-      act('Outline', () => cmd('outline')),
-      act('Full screen', () => setFull(true)),
-      act('Reload', () => { closeSheet(); paint(); }),
-      act('Source', showSource),
-      act(logs ? 'Console (' + logs + ')' : 'Console', consoleSheet),
-      act('Share file', () => share(f)),
-      act('Save as PDF', () => snapshot('pdf')),
-      act('Share as picture', () => snapshot('png')),
-      act('Copy text', async () => { await navigator.clipboard.writeText(stats(f).text); closeSheet(); toast('Text copied'); }),
-      act('Info', () => infoSheet(f)),
-      localStorage.getItem('drop') ? act('Send to Mac', () => sendToMac(f), 'wide') : null));
+    toggle('Night colours', !!f.night, (v) => { f.night = v; restyle(); }),
+    toggle('Keep the screen on', !!set.awake, (v) => { set.awake = v; saveSet(); keepAwake(v); }),
+    ...groups);
+}
+
+/* ================= reading ================= */
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Styles the app adds to an opened file. On an iPhone the text size uses the system's own
+// text scaling, which leaves the layout alone; elsewhere the whole page is zoomed.
+function dynCss(f) {
+  const ts = f.ts || 100;
+  let css = '';
+  if (ts !== 100) css += IOS ? 'html{-webkit-text-size-adjust:' + ts + '%!important}' : 'html{zoom:' + ts / 100 + '}';
+  // Night: every colour is flipped, then pictures are flipped back so they look natural.
+  if (f.night) css += 'html{filter:invert(1) hue-rotate(180deg)!important;background:#fff}img,video,canvas,svg image{filter:invert(1) hue-rotate(180deg)!important}';
+  return css + (f.css || '');
+}
+const restyle = () => { put(view.file); cmd('css', { css: dynCss(view.file) }); };
+const setText = (v) => { view.file.ts = clamp(v, 60, 200); restyle(); };
+
+// Reader view: the main text of the page on a plain sheet. Only words, links, tables and
+// embedded pictures are kept.
+function readerHtml(f) {
+  const doc = new DOMParser().parseFromString(f.html, 'text/html');
+  const root = (doc.querySelector('article, main, [role="main"]') || doc.body).cloneNode(true);
+  root.querySelectorAll('script,style,noscript,nav,footer,aside,form,iframe,button,input,select,textarea,canvas,video,audio,link,meta,svg').forEach((n) => n.remove());
+  for (const n of root.querySelectorAll('*')) {
+    for (const a of [...n.attributes]) {
+      const keep = (n.tagName === 'A' && a.name === 'href') || a.name === 'colspan' || a.name === 'rowspan' ||
+        (n.tagName === 'IMG' && (a.name === 'alt' || (a.name === 'src' && /^data:image\//i.test(a.value))));
+      if (!keep) n.removeAttribute(a.name);
+    }
+    if (n.tagName === 'IMG' && !n.getAttribute('src')) n.remove();
+  }
+  const words = root.textContent.trim().split(/\s+/).length;
+  const head = '<p style="color:#777;font-size:13px">' + Math.max(1, Math.round(words / 220)) + ' min read</p>' + (root.querySelector('h1') ? '' : '<h1>' + esc(label(f)) + '</h1>');
+  return page(label(f), '<main style="max-width:680px;margin:0 auto">' + head + root.innerHTML + '</main>');
+}
+function toggleReader() { view.reader = !view.reader; closeSheet(); paint(); }
+
+let wake = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wake && navigator.wakeLock) {
+      wake = await navigator.wakeLock.request('screen');
+      wake.addEventListener('release', () => { wake = null; });
+    }
+    if (!on && wake) { const w = wake; wake = null; await w.release(); }
+  } catch (e) { wake = null; }
+}
+
+function marksSheet() {
+  const f = view.file;
+  f.marks = f.marks || [];
+  const rows = f.marks.map((m, i) => el('div', { class: 'line' },
+    act(m.name, () => { closeSheet(); cmd('scroll', { p: m.p }); }, 'grow'),
+    act('Remove', () => { f.marks.splice(i, 1); put(f); marksSheet(); }, 'bad')));
+  const box = el('input', { class: 'field', id: 'markName', value: 'At ' + Math.round((f.p || 0) * 100) + '%', 'aria-label': 'Bookmark name', autocomplete: 'off' });
+  openSheet('Bookmarks', ...(rows.length ? rows : [el('p', { text: 'No bookmarks in this file yet.' })]), box,
+    el('div', { class: 'acts' }, act('Add bookmark here', () => {
+      f.marks.push({ name: box.value.trim().slice(0, 60) || 'Bookmark', p: f.p || 0 });
+      put(f); marksSheet();
+    }, 'go wide')));
+}
+
+function paintAuto() { $('autoSpeed').textContent = 'Auto-scroll, speed ' + view.auto / 20; }
+function startAuto() {
+  closeSheet();
+  view.auto = view.auto || 40;
+  $('autobar').hidden = false;
+  paintAuto();
+  cmd('auto', { v: view.auto });
+}
+function autoSpeed(by) { view.auto = clamp(view.auto + by, 20, 400); paintAuto(); cmd('auto', { v: view.auto }); }
+function stopAuto() { cmd('auto', { v: 0 }); $('autobar').hidden = true; }
+
+// The file being read, offered again at the top of the list.
+function paintCont() {
+  const f = files.filter((x) => x.p > 0.02 && x.p < 0.98).sort((a, b) => b.used - a.used)[0];
+  $('cont').hidden = !f || !!$('q').value.trim();
+  if (!f) return;
+  $('contName').textContent = label(f);
+  $('contNote').textContent = Math.round(f.p * 100) + '%';
+  $('cont').onclick = () => openFile(byId(f.id));
 }
 
 /* ================= Drop ================= */
@@ -1307,6 +1454,11 @@ $('ttl').addEventListener('click', () => cmd('top'));
 $('desk').addEventListener('click', () => setMode(view.mode === 'desktop' ? 'auto' : 'desktop'));
 $('more').addEventListener('click', viewMenu);
 $('unfull').addEventListener('click', () => setFull(false));
+$('stepUp').addEventListener('click', () => cmd('page', { dir: -1 }));
+$('stepDown').addEventListener('click', () => cmd('page', { dir: 1 }));
+$('autoSlow').addEventListener('click', () => autoSpeed(-20));
+$('autoFast').addEventListener('click', () => autoSpeed(20));
+$('autoStop').addEventListener('click', stopAuto);
 $('bannerAllow').addEventListener('click', () => setNet(true));
 $('bannerHide').addEventListener('click', () => { view.hideBanner = true; $('banner').hidden = true; });
 let finding = 0;
@@ -1331,6 +1483,7 @@ new ResizeObserver(layout).observe($('stage'));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (view) put(view.file); } // the app may be closed from here without warning
   else if (!view) syncDrop();
+  else if (set.awake) keepAwake(true); // the system drops the lock whenever the app is hidden
 });
 let dropTick = 0;
 setInterval(() => {
