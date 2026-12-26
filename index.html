@@ -87,6 +87,18 @@
   .rows .dots { top: 50%; bottom: auto; transform: translateY(-50%); }
   .tag { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--soft); color: var(--accent); font: 600 11px var(--mono); }
 
+  .chips { display: flex; gap: 6px; padding: 0 var(--side) 10px; overflow-x: auto; scrollbar-width: none; flex: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips.wrap { flex-wrap: wrap; padding: 0; }
+  .chip { flex: none; min-height: 32px; padding: 0 12px; border-radius: 16px; background: var(--card); color: var(--muted); font-size: 14px; font-weight: 560; }
+  #sheetBody .chip { background: var(--raise); }
+  .chip.on { background: var(--soft); color: var(--accent); }
+  .chip.side { margin-left: auto; color: var(--ink); }
+  .card.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
+  #selbar { border-top: 1px solid var(--line); border-bottom: 0; padding-bottom: calc(var(--bottom) + 4px); }
+  .noteb { background: var(--raise); color: var(--ink); }
+  .meter { height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--accent); }
   .hint { margin: 16vh auto 0; max-width: 300px; text-align: center; }
   .hint h2 { margin: 0 0 8px; font-size: 20px; }
   .hint p { margin: 0; color: var(--muted); }
@@ -187,9 +199,10 @@
   <div class="tools">
     <label class="search"><span id="qIcon"></span><input id="q" type="search" placeholder="Search name or content" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search files"></label>
     <select id="sort" class="pill" aria-label="Sort files">
-      <option value="recent">Recent</option><option value="name">Name</option><option value="size">Size</option>
+      <option value="recent">Recent</option><option value="oldest">Oldest</option><option value="added">Added</option><option value="opened">Most opened</option><option value="name">Name</option><option value="size">Size</option>
     </select>
   </div>
+  <div id="chips" class="chips" hidden></div>
   <div class="scroll">
     <button id="drop" class="drop"><i></i><b id="dropName">Drop from Mac</b><span id="dropNote">Connect</span></button>
     <button id="cont" class="drop" hidden><b id="contName"></b><span id="contNote"></span><span>Continue</span></button>
@@ -198,7 +211,14 @@
       <h2>No files yet</h2>
       <p>Tap Add to pick files or paste HTML. They stay in this list, on this phone, and open with one tap.</p>
     </div>
-    <div id="none" class="hint" hidden><p>No file matches that search.</p></div>
+    <div id="none" class="hint" hidden><p>No file matches.</p></div>
+  </div>
+  <div id="selbar" class="strip" hidden>
+    <span id="selCount"></span>
+    <button id="selPin" class="pill">Pin</button>
+    <button id="selTag" class="pill">Tag</button>
+    <button id="selShare" class="pill">Share</button>
+    <button id="selDel" class="pill bad">Trash</button>
   </div>
 </section>
 
@@ -275,6 +295,7 @@ const DOC_CSS = 'body{font:16px/1.55 -apple-system,system-ui,sans-serif;margin:0
   'h1,h2,h3{line-height:1.25}blockquote{margin:0;padding-left:14px;border-left:3px solid #ccc;color:#555}' +
   'table{border-collapse:collapse;font-size:14px}th,td{border:1px solid #d6d2c8;padding:6px 10px;text-align:left}th{background:#f4f1ea}' +
   '.art{display:grid;place-items:center;min-height:90vh}.art svg{max-width:100%;height:auto}a{color:#0b6e4f}';
+const BLANK = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Untitled</title>\n<style>\n  body { font: 17px/1.5 -apple-system, sans-serif; margin: 24px; }\n</style>\n</head>\n<body>\n<h1>Untitled</h1>\n<p>Start here.</p>\n</body>\n</html>\n';
 const DESKTOP_WIDTH = 1024;
 const PREVIEW_LIMIT = 400 * 1024;
 const DROP_TYPES = /\.(x?html?|svg|md|markdown)$/i;
@@ -380,13 +401,19 @@ const titleOf = (html) => new DOMParser().parseFromString(html, 'text/html').tit
 // and keeps what the user chose for it (pin, name, view, Internet).
 async function save(name, html, extra) {
   const old = files.find((f) => f.name === name) || {};
-  const rec = Object.assign({}, old, { name, html, size: new Blob([html]).size, used: Date.now(), fresh: true, p: 0 }, extra || {});
+  const rec = Object.assign({}, old, { name, html, size: new Blob([html]).size, used: Date.now(), fresh: true, p: 0, trash: 0 }, extra || {});
+  if (old.html != null && old.html !== html) rec.vers = versionsWith(old);
   if (!rec.named) rec.title = titleOf(html);
   if (!rec.added) rec.added = Date.now();
   rec.id = await put(rec);
   files = files.filter((f) => f.id !== rec.id).concat(rec);
   return rec;
 }
+
+// The content a file had before a change, newest first, five at most.
+const versionsWith = (f) => [{ t: Date.now(), html: f.html, size: f.size }].concat(f.vers || []).slice(0, 5);
+const live = () => files.filter((f) => !f.trash);
+const stamp = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '');
 
 /* ================= turning other file types into a page ================= */
 const page = (title, body) => '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' +
@@ -451,18 +478,37 @@ function toHtml(name, text) {
 }
 
 /* ================= library ================= */
+let chip = 'all';    // all | pinned | tag:<name>
+let picking = null;  // the ids picked while selecting, or null
 function shown() {
   const q = $('q').value.trim().toLowerCase();
-  const hit = (f) => !q || f.name.toLowerCase().includes(q) || (f.title || '').toLowerCase().includes(q) || (q.length > 2 && f.html.toLowerCase().includes(q));
+  const hit = (f) => !q || f.name.toLowerCase().includes(q) || (f.title || '').toLowerCase().includes(q) ||
+    (f.note || '').toLowerCase().includes(q) || (q.length > 2 && f.html.toLowerCase().includes(q));
+  const inChip = (f) => chip === 'all' || (chip === 'pinned' ? !!f.pin : (f.tags || []).includes(chip.slice(4)));
   const by = {
     recent: (a, b) => b.used - a.used,
+    oldest: (a, b) => a.used - b.used,
+    added: (a, b) => (b.added || 0) - (a.added || 0),
+    opened: (a, b) => (b.opens || 0) - (a.opens || 0),
     name: (a, b) => label(a).localeCompare(label(b)),
     size: (a, b) => b.size - a.size,
-  }[set.sort];
-  return files.filter(hit).sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || by(a, b));
+  }[set.sort] || ((a, b) => b.used - a.used);
+  return live().filter((f) => hit(f) && inChip(f)).sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || by(a, b));
 }
+function paintChips() {
+  const all = live(), tags = [...new Set(all.flatMap((f) => f.tags || []))].sort();
+  if (chip.startsWith('tag:') && !tags.includes(chip.slice(4))) chip = 'all';
+  if (chip === 'pinned' && !all.some((f) => f.pin)) chip = 'all';
+  const make = (val, text) => el('button', { class: 'chip' + (chip === val ? ' on' : ''), text, onclick: () => { chip = val; render(); } });
+  $('chips').hidden = !all.length;
+  $('chips').replaceChildren(...[make('all', 'All'), all.some((f) => f.pin) ? make('pinned', 'Pinned') : null, ...tags.map((t) => make('tag:' + t, t)),
+    el('button', { class: 'chip side', id: 'selBtn', text: picking ? 'Done' : 'Select', onclick: () => { picking = picking ? null : new Set(); render(); } })].filter(Boolean));
+  $('selbar').hidden = !picking;
+  if (picking) $('selCount').textContent = picking.size + ' selected';
+}
+const picked = () => live().filter((f) => picking && picking.has(f.id));
+function pick(id) { if (picking.has(id)) picking.delete(id); else picking.add(id); render(); }
 
-// A still picture of the page: scripts off, network off, scaled into the card.
 // Previews are built one at a time, so a list of them never blocks a tap or a scroll.
 const waiting = [];
 let building = false;
@@ -489,12 +535,13 @@ const thumbs = new IntersectionObserver((seen) => {
 
 const byId = (id) => files.find((f) => f.id === id);
 function marksOf(f) {
-  return [f.pin ? el('span', { class: 'pinned', text: 'Pinned' }) : null, f.fresh ? el('span', { class: 'new', text: 'New' }) : null].filter(Boolean);
+  return [f.pin ? el('span', { class: 'pinned', text: 'Pinned' }) : null, f.fresh ? el('span', { class: 'new', text: 'New' }) : null,
+    f.note ? el('span', { class: 'new noteb', text: 'Note' }) : null].filter(Boolean);
 }
 // Handlers look the file up by id, because a re-import replaces the record object.
 function card(f) {
   const id = f.id;
-  const open = el('button', { class: 'open', onclick: () => openFile(byId(id)) });
+  const open = el('button', { class: 'open', onclick: () => (picking ? pick(id) : openFile(byId(id))) });
   const txt = el('span', { class: 'txt' }, el('b'), el('small'));
   const marks = el('span', { class: 'marks' });
   const dots = el('button', { class: 'dots', icon: 'more', onclick: () => fileMenu(byId(id)) });
@@ -514,6 +561,7 @@ function fill(node, f) {
   node.querySelector('.txt small').textContent = [when(f.used), kb(f.size), part ? Math.round(part * 100) + '%' : ''].filter(Boolean).join(' · ');
   node.querySelector('.pbar i').style.transform = 'scaleX(' + part + ')';
   node.querySelector('.marks').replaceChildren(...marksOf(f));
+  node.classList.toggle('sel', !!picking && picking.has(f.id));
   node.querySelector('.open').setAttribute('aria-label', 'Open ' + label(f));
   node.querySelector('.dots').setAttribute('aria-label', 'More for ' + label(f));
 }
@@ -538,23 +586,74 @@ function render() {
     c.node.style.order = i;
     c.node.hidden = false;
   });
-  $('empty').hidden = files.length > 0;
-  $('none').hidden = !(files.length && !list.length);
+  $('empty').hidden = live().length > 0;
+  $('none').hidden = !(live().length && !list.length);
+  paintChips();
   $('sort').value = set.sort;
   paintCont();
   paintDrop();
 }
 
 function fileMenu(f) {
+  const vers = (f.vers || []).length;
   openSheet(label(f),
     el('div', { class: 'acts' },
       act('Open', () => { closeSheet(); openFile(f); }, 'go wide'),
       act(f.pin ? 'Unpin' : 'Pin to top', () => { f.pin = !f.pin; put(f); closeSheet(); render(); }),
       act('Rename', () => renameSheet(f)),
+      act('Tags', () => tagSheet([f])),
+      act(f.note ? 'Edit note' : 'Add note', () => noteSheet(f)),
+      act('Duplicate', () => duplicate(f)),
+      vers ? act('History (' + vers + ')', () => historySheet(f)) : null,
       act('Share', () => share(f)),
       act('Info', () => infoSheet(f)),
       localStorage.getItem('drop') ? act('Send to Mac', () => sendToMac(f)) : null,
-      act('Delete', () => { closeSheet(); remove(f); }, 'bad')));
+      act('Move to trash', () => { closeSheet(); remove(f); }, 'bad')));
+}
+
+function tagSheet(list) {
+  const all = [...new Set(live().flatMap((f) => f.tags || []))].sort();
+  const has = (t) => list.every((f) => (f.tags || []).includes(t));
+  const flip = (t) => {
+    const on = has(t);
+    for (const f of list) { f.tags = (f.tags || []).filter((x) => x !== t); if (!on) f.tags.push(t); put(f); }
+    render(); tagSheet(list);
+  };
+  const box = el('input', { class: 'field', id: 'tagName', placeholder: 'New tag', autocomplete: 'off', autocapitalize: 'off', 'aria-label': 'New tag' });
+  const add = () => { const t = box.value.trim().slice(0, 24); if (t && !has(t)) flip(t); };
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+  openSheet(list.length === 1 ? 'Tags' : 'Tags for ' + list.length + ' files',
+    all.length ? el('div', { class: 'chips wrap' }, ...all.map((t) => el('button', { class: 'chip' + (has(t) ? ' on' : ''), text: t, onclick: () => flip(t) }))) : el('p', { text: 'No tags yet.' }),
+    box, el('div', { class: 'acts' }, act('Add tag', add, 'go wide')));
+}
+
+function noteSheet(f) {
+  const box = el('textarea', { class: 'field', id: 'noteBox', placeholder: 'A note about this file', 'aria-label': 'Note', style: 'font:16px/1.4 inherit' });
+  box.value = f.note || '';
+  openSheet('Note', box, el('div', { class: 'acts' }, act('Save', () => { f.note = box.value.trim().slice(0, 2000); put(f); closeSheet(); render(); }, 'go wide')));
+}
+
+async function duplicate(f) {
+  const dot = f.name.lastIndexOf('.'), stem = dot > 0 ? f.name.slice(0, dot) : f.name, ext = dot > 0 ? f.name.slice(dot) : '';
+  let name = stem + ' copy' + ext;
+  for (let n = 2; files.some((x) => x.name === name); n++) name = stem + ' copy ' + n + ext;
+  await save(name, f.html, { src: f.src, title: label(f) + ' copy', named: true, tags: (f.tags || []).slice(), net: f.net });
+  closeSheet(); render(); toast('Duplicated');
+}
+
+function historySheet(f) {
+  const rows = (f.vers || []).map((v, i) => el('div', { class: 'line' },
+    el('span', { text: new Date(v.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + ', ' + kb(v.size) }),
+    act('Restore', () => {
+      const rest = f.vers.filter((_, k) => k !== i);
+      f.vers = [{ t: Date.now(), html: f.html, size: f.size }].concat(rest).slice(0, 5);
+      f.html = v.html; f.size = v.size;
+      if (!f.named) f.title = titleOf(f.html);
+      put(f); closeSheet(); render();
+      if (view && view.file === f) paint();
+      toast('Older version restored');
+    })));
+  openSheet('History', el('p', { text: 'The content this file had before its last changes. Five are kept.' }), ...rows);
 }
 
 function renameSheet(f) {
@@ -590,25 +689,41 @@ function infoSheet(f) {
   openSheet('Info', el('dl', { class: 'kv' },
     ...row('Name', label(f)), ...row('File', f.name), ...row('Size', kb(f.size)),
     ...row('Added', new Date(f.added || f.used).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })),
-    ...row('From', { drop: 'Drop from Mac', clip: 'Pasted', phone: 'This phone' }[f.src] || 'This phone'),
+    ...row('From', { drop: 'Drop from Mac', clip: 'Pasted', phone: 'This phone', link: f.from || 'A link', new: 'Made here' }[f.src] || 'This phone'),
+    ...(f.note ? row('Note', f.note) : []), ...((f.tags || []).length ? row('Tags', f.tags.join(', ')) : []), ...row('Opened', (f.opens || 0) + ' times'),
     ...row('Words', String(s.words)), ...row('Scripts', String(s.scripts)),
     ...row('Loads from', s.hosts.length ? s.hosts.join(', ') : 'Nothing online'),
     ...row('Internet', f.net ? 'Allowed' : 'Blocked')));
 }
 
-async function remove(f) {
-  await store('readwrite', (s) => s.delete(f.id));
-  files = files.filter((x) => x.id !== f.id);
-  const skip = JSON.parse(localStorage.getItem('dropSkip') || '[]');
-  // A removed file must not come straight back while the Mac still shares it.
-  if (f.dropKey) localStorage.setItem('dropSkip', JSON.stringify(skip.concat(f.dropKey).slice(-50)));
+// Deleting moves files to the trash, where they stay for 30 days.
+async function remove(list) {
+  list = [].concat(list);
+  const t = Date.now();
+  for (const f of list) { f.trash = t; await put(f); }
   render();
-  toast('Deleted ' + label(f), 'Undo', async () => {
-    if (f.dropKey) localStorage.setItem('dropSkip', JSON.stringify(skip));
-    await put(f);
-    files.push(f);
+  toast(list.length === 1 ? 'Moved to trash: ' + label(list[0]) : 'Moved ' + list.length + ' files to trash', 'Undo', async () => {
+    for (const f of list) { f.trash = 0; await put(f); }
     render();
   });
+}
+async function destroy(list) {
+  const skip = JSON.parse(localStorage.getItem('dropSkip') || '[]');
+  for (const f of list) {
+    await store('readwrite', (s) => s.delete(f.id));
+    if (f.dropKey) skip.push(f.dropKey); // a file deleted for good must not come back while the Mac still shares it
+  }
+  localStorage.setItem('dropSkip', JSON.stringify(skip.slice(-50)));
+  files = files.filter((f) => !list.includes(f));
+}
+function trashSheet() {
+  const gone = files.filter((f) => f.trash).sort((a, b) => b.trash - a.trash);
+  const rows = gone.map((f) => el('div', { class: 'line' },
+    el('span', { text: label(f) + ', ' + Math.max(1, 30 - Math.floor((Date.now() - f.trash) / 864e5)) + ' days left' }),
+    act('Restore', async () => { f.trash = 0; await put(f); render(); trashSheet(); }),
+    act('Delete', async () => { await destroy([f]); render(); trashSheet(); }, 'bad')));
+  openSheet('Trash', ...(rows.length ? rows : [el('p', { text: 'The trash is empty.' })]),
+    gone.length ? el('div', { class: 'acts' }, act('Empty the trash', async () => { await destroy(gone); render(); trashSheet(); }, 'bad wide')) : null);
 }
 
 async function addFiles(picked) {
@@ -621,7 +736,8 @@ async function addFiles(picked) {
       if (data && data.htmlOpenerBackup === 1 && Array.isArray(data.files)) {
         for (const b of data.files) {
           if (typeof b.name !== 'string' || typeof b.html !== 'string') continue;
-          await save(b.name, b.html, { title: String(b.title || ''), named: !!b.named, pin: !!b.pin, net: !!b.net, src: b.src, fresh: false, used: num(b.used) || Date.now() });
+          await save(b.name, b.html, { title: String(b.title || ''), named: !!b.named, pin: !!b.pin, net: !!b.net, src: b.src, fresh: false, used: num(b.used) || Date.now(),
+            tags: Array.isArray(b.tags) ? b.tags.map(String) : [], note: String(b.note || ''), marks: Array.isArray(b.marks) ? b.marks : [] });
           restored++;
         }
         continue;
@@ -642,13 +758,32 @@ function addSheet() {
   const savePaste = async () => {
     const text = box.value.trim();
     if (!text) { err.textContent = 'Nothing to save yet.'; return; }
-    const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '');
-    const name = 'pasted-' + stamp + (/<[a-z!][\s\S]*>/i.test(text) ? '.html' : '.txt');
+    const name = 'pasted-' + stamp() + (/<[a-z!][\s\S]*>/i.test(text) ? '.html' : '.txt');
     const rec = await save(name, toHtml(name, text), { src: 'clip' });
     closeSheet(); render(); openFile(rec);
   };
+  const link = el('input', { class: 'field', id: 'linkBox', type: 'url', inputmode: 'url', placeholder: 'Or a link to a page: https://…', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Link to a page' });
+  const getLink = async () => {
+    let u;
+    try { u = new URL(link.value.trim()); } catch (e) { u = null; }
+    if (!u || !/^https?:$/.test(u.protocol)) { err.textContent = 'That is not a web link.'; return; }
+    err.textContent = 'Getting the page';
+    try {
+      const res = await fetch(u.href);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      let name = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || u.hostname);
+      if (!/\.[a-z0-9]{2,8}$/i.test(name)) name += '.html';
+      const rec = await save(name, toHtml(name, await res.text()), { src: 'link', from: u.href });
+      closeSheet(); render(); openFile(rec);
+    } catch (e) { err.textContent = 'Could not read that page. Most sites do not let another app fetch them.'; }
+  };
+  const blank = async () => {
+    const rec = await save('untitled-' + stamp() + '.html', BLANK, { src: 'new' });
+    closeSheet(); render(); openFile(rec);
+    showSource(); sourceMode();
+  };
   openSheet('Add files',
-    el('div', { class: 'acts' }, el('label', { class: 'pill go wide' }, 'Choose files', pick)),
+    el('div', { class: 'acts' }, el('label', { class: 'pill go wide' }, 'Choose files', pick), act('New blank page', blank, 'wide')),
     el('p', { text: 'HTML, SVG, Markdown, CSV, JSON and text. Pick several at once.' }),
     box, err,
     el('div', { class: 'acts' },
@@ -656,7 +791,8 @@ function addSheet() {
         try { box.value = await navigator.clipboard.readText(); err.textContent = ''; }
         catch (e) { err.textContent = 'Could not read the clipboard. Paste into the box.'; }
       }),
-      act('Save pasted', savePaste, 'go')));
+      act('Save pasted', savePaste, 'go')),
+    link, el('div', { class: 'acts' }, act('Get page from link', getLink, 'wide')));
 }
 
 /* ================= share and backup ================= */
@@ -672,8 +808,17 @@ async function shareOrSave(file) {
 }
 const share = (f) => shareOrSave(new File([f.html], /\.x?html?$/i.test(f.name) ? f.name : f.name + '.html', { type: 'text/html' }));
 
-function backup() {
-  const keep = files.map(({ name, html, title, named, pin, net, src, used }) => ({ name, html, title, named, pin, net, src, used }));
+// Several files go to the share sheet as separate files; where that is not possible they go as one backup.
+async function shareMany(list) {
+  const out = list.map((f) => new File([f.html], /\.x?html?$/i.test(f.name) ? f.name : f.name + '.html', { type: 'text/html' }));
+  if (navigator.canShare && navigator.canShare({ files: out })) {
+    try { await navigator.share({ files: out }); } catch (e) { if (e.name !== 'AbortError') toast('Could not share'); }
+    return;
+  }
+  return backup(list);
+}
+function backup(list) {
+  const keep = (list || live()).map(({ name, html, title, named, pin, net, src, used, tags, note, marks }) => ({ name, html, title, named, pin, net, src, used, tags, note, marks }));
   const body = JSON.stringify({ htmlOpenerBackup: 1, made: new Date().toISOString(), files: keep });
   return shareOrSave(new File([body], 'html-opener-backup-' + new Date().toISOString().slice(0, 10) + '.json', { type: 'application/json' }));
 }
@@ -801,7 +946,15 @@ function settingsSheet() {
     files = []; closeSheet(); render(); toast('All files deleted');
   }, 'bad wide');
   const restore = el('input', { type: 'file', accept: '.json,application/json', 'aria-label': 'Restore a backup', onchange: () => { const got = [...restore.files]; closeSheet(); addFiles(got); } });
-  const total = files.reduce((n, f) => n + f.size, 0);
+  const all = live(), total = files.reduce((n, f) => n + f.size + (f.vers || []).reduce((m, v) => m + v.size, 0), 0);
+  const trashed = files.length - all.length;
+  const quota = el('p', { id: 'quota' }), meter = el('div', { class: 'meter' }, el('i'));
+  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then((e) => {
+    if (!e.quota) return;
+    quota.textContent = 'This phone allows the app ' + kb(e.quota) + '. In use: ' + kb(e.usage || 0) + '.';
+    meter.firstChild.style.width = clamp((e.usage || 0) / e.quota * 100, 0.5, 100) + '%';
+  });
+  const big = all.slice().sort((a, b) => b.size - a.size).slice(0, 5);
   openSheet('Settings',
     el('div', { class: 'lab', text: 'Open files in' }),
     seg([['auto', 'Auto'], ['phone', 'Phone'], ['desktop', 'Desktop']], set.mode, (v) => { set.mode = v; saveSet(); }),
@@ -809,11 +962,14 @@ function settingsSheet() {
     seg([['grid', 'Previews'], ['rows', 'Compact']], set.layout, (v) => { set.layout = v; saveSet(); render(); }),
     toggle('Reopen the last file at launch', set.reopen, (v) => { set.reopen = v; saveSet(); }),
     el('div', { class: 'lab', text: 'Your files' }),
-    el('p', { id: 'usage', text: files.length + ' files, ' + kb(total) }),
+    el('p', { id: 'usage', text: all.length + ' files, ' + kb(total) + (trashed ? ', ' + trashed + ' in the trash' : '') }),
+    meter, quota,
+    big.length ? el('dl', { class: 'kv', id: 'largest' }, ...big.flatMap((f) => [el('dt', { text: kb(f.size) }), el('dd', { text: label(f) })])) : null,
     el('div', { class: 'acts' },
-      act('Back up all', backup),
+      act('Back up all', () => backup()),
       el('label', { class: 'pill' }, 'Restore backup', restore),
-      act('Drop from Mac', dropSheet, 'wide'),
+      act(trashed ? 'Trash (' + trashed + ')' : 'Trash', trashSheet),
+      act('Drop from Mac', dropSheet),
       wipe));
 }
 
@@ -1226,6 +1382,7 @@ function sourceMode() {
     $('srcMode').textContent = 'Save';
     return;
   }
+  if (box.value !== f.html) f.vers = versionsWith(f);
   f.html = box.value;
   f.size = new Blob([f.html]).size;
   if (!f.named) f.title = titleOf(f.html);
@@ -1347,7 +1504,7 @@ function stopAuto() { cmd('auto', { v: 0 }); $('autobar').hidden = true; }
 
 // The file being read, offered again at the top of the list.
 function paintCont() {
-  const f = files.filter((x) => x.p > 0.02 && x.p < 0.98).sort((a, b) => b.used - a.used)[0];
+  const f = live().filter((x) => x.p > 0.02 && x.p < 0.98).sort((a, b) => b.used - a.used)[0];
   $('cont').hidden = !f || !!$('q').value.trim();
   if (!f) return;
   $('contName').textContent = label(f);
@@ -1436,6 +1593,11 @@ $('gear').innerHTML = ICON.gear; $('back').innerHTML = ICON.back; $('more').inne
 $('qIcon').innerHTML = ICON.search; $('sheetClose').innerHTML = ICON.close; $('unfull').innerHTML = ICON.full;
 
 $('add').addEventListener('click', addSheet);
+const endPick = () => { picking = null; render(); };
+$('selPin').addEventListener('click', () => { const list = picked(), on = !list.every((f) => f.pin); for (const f of list) { f.pin = on; put(f); } endPick(); });
+$('selTag').addEventListener('click', () => { if (picked().length) tagSheet(picked()); });
+$('selDel').addEventListener('click', () => { const list = picked(); if (list.length) { picking = null; remove(list); } });
+$('selShare').addEventListener('click', () => { if (picked().length) shareMany(picked()); });
 $('gear').addEventListener('click', settingsSheet);
 $('sheetClose').addEventListener('click', closeSheet);
 $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) closeSheet(); }); // a tap on the dimmed area
@@ -1474,6 +1636,8 @@ new ResizeObserver(layout).observe($('stage'));
 
 (async () => {
   files = await store('readonly', (s) => s.getAll());
+  const old = files.filter((f) => f.trash && Date.now() - f.trash > 30 * 864e5);
+  if (old.length) await destroy(old);
   render();
   syncDrop();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
