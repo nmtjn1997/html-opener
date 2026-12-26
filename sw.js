@@ -1,4 +1,4 @@
-const CACHE = 'html-opener-v8';
+const CACHE = 'html-opener-v9';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'vendor/html2canvas-pro.min.js'];
 
 self.addEventListener('install', (e) => {

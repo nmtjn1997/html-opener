@@ -51,7 +51,7 @@
 
   /* Home */
   .top { display: flex; align-items: center; gap: 8px; padding: calc(var(--top) + 12px) var(--side) 10px; }
-  .top h1 { flex: 1; min-width: 0; margin: 0; font-size: 28px; font-weight: 760; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top h1 { flex: 1; min-width: 0; margin: 0; font-size: 24px; font-weight: 760; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #fresh.busy svg { animation: turn 0.8s linear infinite; }
   @keyframes turn { to { transform: rotate(360deg); } }
   .tools { display: flex; gap: 8px; padding: 0 var(--side) 10px; }
@@ -187,6 +187,13 @@
   a.pill { text-decoration: none; }
 
   #toast { position: absolute; left: 50%; bottom: calc(var(--bottom) + 18px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); padding: 10px 10px 10px 16px; border-radius: 16px; background: #f3efe6; color: #121211; font-size: 14px; font-weight: 550; z-index: 50; box-shadow: 0 8px 30px rgb(0 0 0 / 0.5); }
+  #toast { overflow: hidden; }
+  #toastSecs, #toastBar { display: none; }
+  #toast.busy { left: 16px; right: 16px; transform: none; max-width: none; padding-bottom: 14px; }
+  #toast.busy #toastText { flex: 1; }
+  #toast.busy::before { content: ''; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid rgb(18 18 17 / 0.2); border-top-color: #121211; animation: turn 0.8s linear infinite; }
+  #toast.busy #toastSecs { display: block; font: 12px var(--mono); opacity: 0.6; }
+  #toast.busy #toastBar { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #1f9d6c; transform-origin: left; transform: scaleX(0); transition: transform 0.4s; }
   #toast button { min-height: 32px; padding: 0 12px; border-radius: 10px; background: #121211; color: #f3efe6; font-weight: 650; }
   @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
   @keyframes slide { from { transform: translateX(18px); opacity: 0; } }
@@ -285,7 +292,7 @@
   <div class="sh"><h2 id="sheetTitle"></h2><button id="sheetClose" class="icon" aria-label="Close"></button></div>
   <div id="sheetBody"></div>
 </dialog>
-<div id="toast" hidden><span id="toastText"></span><button id="toastAct" hidden></button></div>
+<div id="toast" hidden><span id="toastText"></span><small id="toastSecs"></small><button id="toastAct" hidden></button><i id="toastBar"></i></div>
 
 <script>
 /* ================= constants ================= */
@@ -311,8 +318,8 @@ const DOC_CSS = 'body{font:16px/1.55 -apple-system,system-ui,sans-serif;margin:0
   'table{border-collapse:collapse;font-size:14px}th,td{border:1px solid #d6d2c8;padding:6px 10px;text-align:left}th{background:#f4f1ea}' +
   '.art{display:grid;place-items:center;min-height:90vh}.art svg{max-width:100%;height:auto}a{color:#0b6e4f}';
 const BLANK = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Untitled</title>\n<style>\n  body { font: 17px/1.5 -apple-system, sans-serif; margin: 24px; }\n</style>\n</head>\n<body>\n<h1>Untitled</h1>\n<p>Start here.</p>\n</body>\n</html>\n';
-const VERSION = '5.2';
-const NEWS = ['A reload button on the home page gets the newest version of the app.', 'PDF pages are drawn one at a time and no longer cut a line of text in half.', 'Save as PDF now builds a real PDF and opens the share sheet.', 'Reader view, text size, night colours, auto-scroll and bookmarks.',
+const VERSION = '5.3';
+const NEWS = ['Making a PDF shows a spinner, the seconds, a progress bar and a Cancel button.', 'A reload button on the home page gets the newest version of the app.', 'PDF pages are drawn one at a time and no longer cut a line of text in half.', 'Save as PDF now builds a real PDF and opens the share sheet.', 'Reader view, text size, night colours, auto-scroll and bookmarks.',
   'Tags, multi-select, trash, version history and notes.', 'Console prompt, network log, element inspector and page check.',
   'Markdown, text and long-picture export. Pictures open as pages.', 'Accent colours, action search, keyboard shortcuts and a help page.'];
 const TIPS = ['Auto view narrows a wide page to fit the phone. The Desktop button shows the whole layout, scaled down.',
@@ -373,12 +380,31 @@ function when(t) {
 let toastTimer = 0;
 function toast(text, act, fn, stay) {
   clearTimeout(toastTimer);
+  $('toast').classList.remove('busy');
   $('toastText').textContent = text;
   $('toastAct').hidden = !act;
   $('toastAct').textContent = act || '';
   $('toastAct').onclick = () => { $('toast').hidden = true; fn(); };
   $('toast').hidden = false;
   if (!stay) toastTimer = setTimeout(() => { $('toast').hidden = true; }, act ? 6000 : 2600);
+}
+
+// A toast for long work: a spinner that keeps turning while the phone is busy drawing, the
+// seconds so far, a bar for how much is done and a Cancel button.
+let busySince = 0, busyTick = 0;
+function busy(text, part, onCancel) {
+  const fresh = !$('toast').classList.contains('busy') || $('toast').hidden;
+  toast(text, 'Cancel', onCancel, true);
+  $('toast').classList.add('busy');
+  $('toastBar').style.transform = 'scaleX(' + clamp(part, 0, 1) + ')';
+  if (!fresh) return;
+  busySince = Date.now();
+  $('toastSecs').textContent = '0s';
+  clearInterval(busyTick);
+  busyTick = setInterval(() => {
+    if ($('toast').hidden || !$('toast').classList.contains('busy')) return clearInterval(busyTick);
+    $('toastSecs').textContent = Math.round((Date.now() - busySince) / 1000) + 's';
+  }, 1000);
 }
 
 function openSheet(title, ...nodes) {
@@ -911,8 +937,8 @@ function loadDrawLib() {
 async function snapshot(kind) {
   closeSheet();
   const v = view;
-  v.pages = []; v.snapKind = kind;
-  toast(kind === 'pdf' ? 'Making the PDF' : 'Taking the picture', null, null, true);
+  v.pages = []; v.snapKind = kind; v.snapStop = false;
+  busy(kind === 'pdf' ? 'Making the PDF: reading the page' : 'Taking the picture', 0.04, () => { v.snapStop = true; });
   try { await loadDrawLib(); } catch (e) { return toast('Open the app once with internet, then try again'); }
   if (view === v) cmd('dom');
 }
@@ -921,6 +947,9 @@ async function snapshot(kind) {
 // network rule, so the copy stays as harmless as a picture.
 async function draw(d) {
   const v = view, pdf = v.snapKind === 'pdf', long = v.snapKind === 'long';
+  if (v.snapStop) return;
+  const stop = () => { v.snapStop = true; };
+  busy(pdf ? 'Making the PDF: laying it out' : 'Taking the picture', 0.08, stop);
   const w = clamp(num(d.w), 200, 2400), h = clamp(num(d.h), 200, 4000);
   const box = el('iframe', { sandbox: 'allow-same-origin', 'aria-hidden': 'true', tabindex: '-1', title: '',
     style: 'position:fixed;left:-20000px;top:0;border:0;width:' + w + 'px;height:' + h + 'px' });
@@ -961,18 +990,19 @@ async function draw(d) {
     const total = cuts.length - 1;
     // Each page is drawn alone and its canvas is emptied straight after: a phone gives a web
     // app little picture memory. A page that fails or hangs is tried once more at plain size.
-    const shot = (y, height, sc) => Promise.race([
-      window.html2canvas(de, { x: 0, y, width: W, height, windowWidth: w, windowHeight: h, scale: sc, backgroundColor: bg, useCORS: true, logging: false }),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('drawing a page took over 40 seconds')), 40000))]);
+    const shot = (y, height, sc, half) => Promise.race([
+      window.html2canvas(de, { x: 0, y, width: W, height, windowWidth: w, windowHeight: h, scale: sc, backgroundColor: bg, useCORS: true, logging: false, onclone: half }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('drawing a page took over 25 seconds')), 25000))]);
     const type = pdf || long ? 'image/jpeg' : 'image/png';
     for (let i = 0; i < total; i++) {
-      if (view !== v) return;
-      toast(pdf ? 'Making the PDF: page ' + (i + 1) + ' of ' + total : 'Taking the picture', null, null, true);
-      await new Promise((r) => setTimeout(r, 30)); // the progress text is painted before the heavy work
+      if (view !== v || v.snapStop) return;
+      const text = pdf ? 'PDF: page ' + (i + 1) + ' of ' + total : 'Taking the picture';
+      busy(text, 0.1 + 0.9 * i / total, stop);
+      await new Promise((r) => setTimeout(r, 60)); // the progress is painted before the heavy work
       let canvas, blob;
       for (const sc of scale > 1 ? [scale, 1] : [1]) {
         try {
-          canvas = await shot(cuts[i], cuts[i + 1] - cuts[i], sc);
+          canvas = await shot(cuts[i], cuts[i + 1] - cuts[i], sc, () => busy(text, 0.1 + 0.9 * (i + 0.5) / total, stop));
           blob = await new Promise((res) => canvas.toBlob(res, type, 0.86));
         } catch (e) { if (sc === 1) throw e; }
         if (canvas && blob) { scale = sc; break; }
@@ -982,7 +1012,7 @@ async function draw(d) {
       canvas.width = canvas.height = 0;
     }
   } finally { box.remove(); }
-  if (view === v) snapReady();
+  if (view === v && !v.snapStop) snapReady();
 }
 function snapReady() {
   const v = view, pages = v.pages.filter(Boolean);
