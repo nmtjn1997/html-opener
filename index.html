@@ -217,7 +217,7 @@ function render() {
     const li = el('li');
     const row = el('button', 'row');
     const txt = el('span', 'txt');
-    txt.append(el('b', '', f.title || f.name), el('small', '', [f.title ? f.name : '', kb(f.size), when(f.used)].filter(Boolean).join(' · ')));
+    txt.append(el('b', '', f.title || f.name), el('small', '', [when(f.used), kb(f.size), f.title ? f.name : ''].filter(Boolean).join(' · ')));
     row.append(el('span', 'tag', '</>'), txt);
     if (f.fresh) row.append(el('span', 'new', 'New'));
     row.addEventListener('click', () => openFile(f));
