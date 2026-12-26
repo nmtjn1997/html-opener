@@ -55,7 +55,8 @@
   .tools { display: flex; gap: 8px; padding: 0 var(--side) 10px; }
   .search { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: var(--card); color: var(--muted); }
   .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: 16px; }
-  select.pill { appearance: none; -webkit-appearance: none; border: 0; border-radius: 12px; font-weight: 550; font-size: 15px; padding: 0 12px; }
+  select.pill { appearance: none; -webkit-appearance: none; border: 0; border-radius: 12px; font-weight: 550; font-size: 15px; padding: 0 12px; flex: none; width: 104px; text-overflow: ellipsis; }
+  .search { min-width: 0; }
   .scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px var(--side) calc(var(--bottom) + 24px); }
 
   .drop { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px; margin-bottom: 12px; border-radius: 12px; text-align: left; background: var(--card); }
@@ -65,7 +66,8 @@
   .drop b { flex: 1; font-weight: 550; font-size: 15px; }
   .drop span { color: var(--muted); font-size: 13px; }
 
-  #list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  #list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cardmin, 150px), 1fr)); gap: 12px; }
+  .card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   #list.rows { display: grid; gap: 8px; }
   .card { position: relative; border-radius: 16px; background: var(--card); overflow: hidden; }
   .card .open { display: block; width: 100%; text-align: left; }
@@ -306,6 +308,18 @@ const DOC_CSS = 'body{font:16px/1.55 -apple-system,system-ui,sans-serif;margin:0
   'table{border-collapse:collapse;font-size:14px}th,td{border:1px solid #d6d2c8;padding:6px 10px;text-align:left}th{background:#f4f1ea}' +
   '.art{display:grid;place-items:center;min-height:90vh}.art svg{max-width:100%;height:auto}a{color:#0b6e4f}';
 const BLANK = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Untitled</title>\n<style>\n  body { font: 17px/1.5 -apple-system, sans-serif; margin: 24px; }\n</style>\n</head>\n<body>\n<h1>Untitled</h1>\n<p>Start here.</p>\n</body>\n</html>\n';
+const VERSION = '5.0';
+const NEWS = ['Save as PDF now builds a real PDF and opens the share sheet.', 'Reader view, text size, night colours, auto-scroll and bookmarks.',
+  'Tags, multi-select, trash, version history and notes.', 'Console prompt, network log, element inspector and page check.',
+  'Markdown, text and long-picture export. Pictures open as pages.', 'Accent colours, action search, keyboard shortcuts and a help page.'];
+const TIPS = ['Auto view narrows a wide page to fit the phone. The Desktop button shows the whole layout, scaled down.',
+  'Internet is off for every file until you allow it. The banner names what was blocked.',
+  'Hold a card to open its menu. Tap Select to act on several files at once.',
+  'Tap the page title to jump to the top. The thin green line shows how far you have read.',
+  'Deleted files stay in the trash for 30 days. A file replaced by a new copy keeps its last five versions under History.',
+  'Pages shared from the Mac with Drop appear here by themselves on the same wifi.',
+  'With a keyboard: / search, F find, D desktop, R reader, M menu, plus and minus zoom, Escape back.'];
+const ACCENTS = { green: ['#4fc79a', '#0b2118'], blue: ['#6aa9ff', '#06182e'], orange: ['#f2a154', '#2a1602'], pink: ['#ff7eb6', '#2e0718'] };
 const DESKTOP_WIDTH = 1024;
 const PREVIEW_LIMIT = 400 * 1024;
 const DROP_TYPES = /\.(x?html?|svg|md|markdown)$/i;
@@ -323,7 +337,7 @@ const ICON = {
 
 /* ================= small helpers ================= */
 const $ = (id) => document.getElementById(id);
-const set = Object.assign({ mode: 'auto', layout: 'grid', sort: 'recent', reopen: false, dropPics: false }, JSON.parse(localStorage.getItem('set') || '{}'));
+const set = Object.assign({ mode: 'auto', layout: 'grid', sort: 'recent', reopen: false, dropPics: false, accent: 'green', theme: 'dark', grid: 'm' }, JSON.parse(localStorage.getItem('set') || '{}'));
 const saveSet = () => localStorage.setItem('set', JSON.stringify(set));
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const num = (v) => (Number.isFinite(+v) ? +v : 0);
@@ -556,7 +570,12 @@ function marksOf(f) {
 // Handlers look the file up by id, because a re-import replaces the record object.
 function card(f) {
   const id = f.id;
-  const open = el('button', { class: 'open', onclick: () => (picking ? pick(id) : openFile(byId(id))) });
+  let hold = 0, held = false;
+  const open = el('button', { class: 'open', onclick: () => { if (held) { held = false; return; } if (picking) pick(id); else openFile(byId(id)); } });
+  // Holding a card opens its menu; the tap that ends the hold is then ignored.
+  open.addEventListener('pointerdown', () => { held = false; clearTimeout(hold); hold = setTimeout(() => { held = true; fileMenu(byId(id)); }, 550); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) open.addEventListener(ev, () => clearTimeout(hold));
+  open.addEventListener('contextmenu', (e) => e.preventDefault());
   const txt = el('span', { class: 'txt' }, el('b'), el('small'));
   const marks = el('span', { class: 'marks' });
   const dots = el('button', { class: 'dots', icon: 'more', onclick: () => fileMenu(byId(id)) });
@@ -695,6 +714,7 @@ function stats(f) {
   }
   const scripts = doc.scripts.length;
   doc.querySelectorAll('script,style,noscript').forEach((n) => n.remove());
+  doc.querySelectorAll('p,div,li,h1,h2,h3,h4,h5,h6,tr,td,th,br,pre,blockquote,section,article').forEach((n) => n.after(' '));
   const text = (doc.body ? doc.body.textContent : '').replace(/\s+/g, ' ').trim();
   return { hosts: [...hosts], scripts, text, words: text ? text.split(' ').length : 0 };
 }
@@ -967,6 +987,53 @@ async function sendBlobToMac(name, body) {
   } catch (e) { toast('Mac not reachable'); }
 }
 
+/* ================= look, help and diagnostics ================= */
+function applyLook() {
+  const root = document.documentElement.style, [accent, on] = ACCENTS[set.accent] || ACCENTS.green;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
+  root.setProperty('--accent', accent); root.setProperty('--on-accent', on); root.setProperty('--soft', 'rgb(' + r + ' ' + g + ' ' + b + ' / 0.14)');
+  const black = set.theme === 'black';
+  for (const [k, v] of [['--bg', '#000000'], ['--card', '#111111'], ['--raise', '#1c1c1c'], ['--line', '#272727']]) { if (black) root.setProperty(k, v); else root.removeProperty(k); }
+  root.setProperty('--cardmin', { s: '104px', m: '150px', l: '240px' }[set.grid] || '150px');
+  document.querySelector('meta[name="theme-color"]').content = black ? '#000000' : '#121211';
+}
+// Previews are scaled to the card when they are built, so a new card size builds them again.
+function rebuildCards() { for (const c of cards.values()) c.node.remove(); cards.clear(); render(); }
+
+const errs = JSON.parse(localStorage.getItem('errs') || '[]');
+function noteErr(msg) {
+  errs.push({ t: new Date().toISOString(), msg: String(msg).slice(0, 300) });
+  while (errs.length > 20) errs.shift();
+  localStorage.setItem('errs', JSON.stringify(errs));
+}
+addEventListener('error', (e) => noteErr((e.message || 'error') + (e.lineno ? ' at line ' + e.lineno : '')));
+addEventListener('unhandledrejection', (e) => noteErr('promise: ' + ((e.reason && e.reason.message) || e.reason)));
+let lastEst = null;
+// What a bug report needs. The Drop key is never part of it, only the Mac's address.
+function diagnostics() {
+  const drop = localStorage.getItem('drop');
+  return JSON.stringify({
+    version: VERSION, when: new Date().toISOString(), agent: navigator.userAgent,
+    homeScreenApp: navigator.standalone === true || matchMedia('(display-mode: standalone)').matches,
+    screen: innerWidth + 'x' + innerHeight, files: live().length, inTrash: files.length - live().length,
+    bytes: files.reduce((n, f) => n + f.size, 0), storage: lastEst, offlineCopy: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
+    drop: { linked: !!drop, mac: drop ? new URL(drop).host : null, state: dropState, failures: dropFails, lastError: dropErr },
+    settings: set, errors: errs,
+  }, null, 1);
+}
+
+function rememberOpen(f) {
+  const hist = JSON.parse(localStorage.getItem('hist') || '[]').filter((h) => h.id !== f.id);
+  hist.unshift({ id: f.id, t: Date.now() });
+  localStorage.setItem('hist', JSON.stringify(hist.slice(0, 50)));
+}
+function histSheet() {
+  const rows = JSON.parse(localStorage.getItem('hist') || '[]').map((h) => [h, byId(h.id)]).filter(([, f]) => f && !f.trash)
+    .map(([h, f]) => el('button', { text: label(f) + ', ' + when(h.t), onclick: () => { closeSheet(); openFile(f); } }));
+  openSheet('Recently opened', rows.length ? el('div', { class: 'outline', id: 'histList' }, ...rows) : el('p', { text: 'Nothing opened yet.' }));
+}
+const listSheet = (title, lines) => openSheet(title, el('div', { class: 'logs', id: 'lines' }, ...lines.map((t) => el('div', { text: t, style: 'font:14px/1.45 -apple-system,system-ui,sans-serif' }))));
+
 /* ================= settings ================= */
 function settingsSheet() {
   let armed = false;
@@ -981,6 +1048,7 @@ function settingsSheet() {
   const quota = el('p', { id: 'quota' }), meter = el('div', { class: 'meter' }, el('i'));
   if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then((e) => {
     if (!e.quota) return;
+    lastEst = { quota: e.quota, usage: e.usage };
     quota.textContent = 'This phone allows the app ' + kb(e.quota) + '. In use: ' + kb(e.usage || 0) + '.';
     meter.firstChild.style.width = clamp((e.usage || 0) / e.quota * 100, 0.5, 100) + '%';
   });
@@ -991,6 +1059,10 @@ function settingsSheet() {
     el('div', { class: 'lab', text: 'File list' }),
     seg([['grid', 'Previews'], ['rows', 'Compact']], set.layout, (v) => { set.layout = v; saveSet(); render(); }),
     toggle('Reopen the last file at launch', set.reopen, (v) => { set.reopen = v; saveSet(); }),
+    el('div', { class: 'lab', text: 'Look' }),
+    seg([['green', 'Green'], ['blue', 'Blue'], ['orange', 'Orange'], ['pink', 'Pink']], set.accent, (v) => { set.accent = v; saveSet(); applyLook(); }),
+    seg([['dark', 'Dark'], ['black', 'Black']], set.theme, (v) => { set.theme = v; saveSet(); applyLook(); }),
+    seg([['s', 'Small cards'], ['m', 'Medium'], ['l', 'Large']], set.grid, (v) => { set.grid = v; saveSet(); applyLook(); rebuildCards(); }),
     el('div', { class: 'lab', text: 'Your files' }),
     el('p', { id: 'usage', text: all.length + ' files, ' + kb(total) + (trashed ? ', ' + trashed + ' in the trash' : '') }),
     meter, quota,
@@ -1000,7 +1072,12 @@ function settingsSheet() {
       el('label', { class: 'pill' }, 'Restore backup', restore),
       act(trashed ? 'Trash (' + trashed + ')' : 'Trash', trashSheet),
       act('Drop from Mac', dropSheet),
-      wipe));
+      act('Recently opened', histSheet),
+      act('Help', () => listSheet('Help', TIPS)),
+      act('What is new', () => listSheet('What is new in ' + VERSION, NEWS)),
+      act('Copy diagnostics', async () => { await navigator.clipboard.writeText(diagnostics()); toast('Diagnostics copied'); }),
+      wipe),
+    el('p', { id: 'ver', text: 'HTML Opener ' + VERSION }));
 }
 
 /* ================= viewer ================= */
@@ -1300,11 +1377,13 @@ function paint() {
 
 function openFile(f) {
   const first = !view;
+  if (first) walkOrder = shown().map((x) => x.id);
   f.fresh = false; f.used = Date.now();
   put(f);
   f.opens = (f.opens || 0) + 1;
   view = { file: f, mode: f.mode || set.mode, zoom: f.zoom || 1 };
   if (set.awake) keepAwake(true);
+  rememberOpen(f);
   $('home').hidden = true;
   $('viewer').hidden = false;
   if (first) history.pushState({ viewer: true }, '');
@@ -1640,6 +1719,8 @@ function toMarkdown(f) {
   }
   return (doc.body ? walk(doc.body) : '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
+// The page as plain lines of text: the Markdown without its marks.
+const plainText = (f) => toMarkdown(f).replace(/^#+ /gm, '').replace(/^\|[ -|]+\|$/gm, '').replace(/\*\*|`/g, '').replace(/!?\[([^\]]*)\]\(([^)]*)\)/g, '$1 ($2)').replace(/\n{3,}/g, '\n\n');
 const stemOf = (f) => (label(f).replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'page').slice(0, 80);
 async function copyRich(f) {
   const doc = new DOMParser().parseFromString(readerHtml(f), 'text/html');
@@ -1658,7 +1739,7 @@ function formatsSheet() {
       act('Picture of the screen', () => snapshot('png')),
       act('Picture of the whole page', () => snapshot('long')),
       act('Markdown file', () => shareOrSave(new File([toMarkdown(f)], stemOf(f) + '.md', { type: 'text/markdown' }))),
-      act('Text file', () => shareOrSave(new File([stats(f).text], stemOf(f) + '.txt', { type: 'text/plain' }))),
+      act('Text file', () => shareOrSave(new File([plainText(f)], stemOf(f) + '.txt', { type: 'text/plain' }))),
       act('Copy as Markdown', async () => { await navigator.clipboard.writeText(toMarkdown(f)); closeSheet(); toast('Markdown copied'); }),
       act('Copy with formatting', () => { closeSheet(); copyRich(f); }),
       act('Copy text', async () => { await navigator.clipboard.writeText(stats(f).text); closeSheet(); toast('Text copied'); }),
@@ -1672,7 +1753,8 @@ function menuGroups() {
     ['Read', [
       ['Find in page', showFind], ['Outline', () => cmd('outline')],
       [view.reader ? 'Leave reader view' : 'Reader view', toggleReader], ['Bookmarks', marksSheet],
-      ['Auto-scroll', startAuto], ['Full screen', () => setFull(true)], ['Reload', () => { closeSheet(); paint(); }]]],
+      ['Auto-scroll', startAuto], ['Full screen', () => setFull(true)], ['Reload', () => { closeSheet(); paint(); }],
+      ['Next file', () => stepFile(1)], ['Previous file', () => stepFile(-1)]]],
     ['Share', [
       ['Share file', () => share(f)], ['Save as PDF', () => snapshot('pdf')], ['More formats', formatsSheet],
       drop && ['Send to Mac', () => sendToMac(f)]]],
@@ -1681,6 +1763,14 @@ function menuGroups() {
       [view.net.length ? 'Network (' + view.net.length + ')' : 'Network', networkSheet], ['Inspect element', startInspect],
       ['Page check', () => cmd('pstats')], ['Size', () => sizeSheet(f)], ['Your CSS', () => cssSheet(f)], ['Info', () => infoSheet(f)]]],
   ];
+}
+let walkOrder = [];
+// The next or previous file, in the order the list shows.
+function stepFile(by) {
+  // The order is the one the list had when the first file was opened: opening files reorders the list itself.
+  const list = walkOrder.map(byId).filter((f) => f && !f.trash), i = list.findIndex((f) => f.id === view.file.id), next = list[(i + by + list.length) % list.length];
+  if (!next || next === view.file) return toast('No other file in the list');
+  closeSheet(); put(view.file); openFile(next);
 }
 function stepper(id, text, down, up, reset) {
   const out = el('span', { id, text: text(), style: 'flex:1;text-align:center;font:14px var(--mono)' });
@@ -1692,7 +1782,19 @@ function viewMenu() {
   const groups = menuGroups().flatMap(([name, list]) => [
     el('div', { class: 'lab', text: name }),
     el('div', { class: 'acts' }, ...list.filter(Boolean).map(([text, fn]) => act(text, fn)))]);
-  openSheet(label(f),
+  // Typing in the search box leaves only the actions whose name matches.
+  const find = el('input', { class: 'field', id: 'actQ', type: 'search', placeholder: 'Search actions', autocomplete: 'off', autocapitalize: 'off', 'aria-label': 'Search actions' });
+  find.addEventListener('input', () => {
+    const q = find.value.trim().toLowerCase();
+    for (const node of $('sheetBody').children) {
+      if (node === find) continue;
+      if (!node.classList.contains('acts')) { node.hidden = !!q; continue; }
+      let any = false;
+      for (const b of node.children) { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); any = any || !b.hidden; }
+      node.hidden = !any;
+    }
+  });
+  openSheet(label(f), find,
     el('div', { class: 'lab', text: 'View' }),
     seg([['auto', 'Auto'], ['phone', 'Phone'], ['desktop', 'Desktop']], view.mode, (m) => { setMode(m); viewMenu(); }),
     view.mode === 'desktop' ? seg([['768', '768'], ['1024', '1024'], ['1280', '1280'], ['1440', '1440']], String(f.deskW || DESKTOP_WIDTH), (v) => { f.deskW = +v; put(f); layout(); }) : null,
@@ -1830,7 +1932,7 @@ async function syncDrop() {
   } catch (e) {
     dropState = 'off';
     dropNote = 'Retry';
-    dropFails++;
+    if (!dropFails++) noteErr('drop: ' + (e.name === 'AbortError' ? 'no answer in 8 seconds' : e.message));
     dropErr = (e.name === 'AbortError' ? 'no answer in 8 seconds' : String(e.message || e)) + ' from ' + new URL(base).host;
   }
   syncing = false;
@@ -1925,7 +2027,28 @@ $('srcFormat').addEventListener('click', () => {
 $('srcCopy').addEventListener('click', async () => { await navigator.clipboard.writeText(($('srcEdit') || {}).value || view.file.html); toast('Source copied'); });
 new ResizeObserver(layout).observe($('stage'));
 
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+  if (e.key === 'Escape') {
+    if ($('sheet').open) return; // the sheet closes itself
+    if (!$('source').hidden) $('source').hidden = true;
+    else if (!$('findbar').hidden) endFind();
+    else if (view) history.back();
+    return;
+  }
+  if (typing || $('sheet').open) return;
+  if (!view) { if (e.key === '/') { e.preventDefault(); $('q').focus(); } return; }
+  const run = { f: showFind, d: () => setMode(view.mode === 'desktop' ? 'auto' : 'desktop'), r: toggleReader, m: viewMenu,
+    '+': () => setZoom(view.zoom + 0.25), '=': () => setZoom(view.zoom + 0.25), '-': () => setZoom(view.zoom - 0.25) }[e.key.toLowerCase()];
+  if (run) { e.preventDefault(); run(); }
+});
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => {
+  if (e.data && e.data.t === 'update') toast('A new version is ready', 'Reload', () => location.reload(), true);
+});
+
 (async () => {
+  applyLook();
   files = await store('readonly', (s) => s.getAll());
   const old = files.filter((f) => f.trash && Date.now() - f.trash > 30 * 864e5);
   if (old.length) await destroy(old);
@@ -1934,6 +2057,10 @@ new ResizeObserver(layout).observe($('stage'));
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   const last = set.reopen && files.find((f) => f.id === +localStorage.getItem('last'));
   if (last) openFile(last);
+  // After an update, the list of changes is shown once.
+  const seen = localStorage.getItem('ver');
+  localStorage.setItem('ver', VERSION);
+  if (seen !== VERSION && files.length && !last) listSheet('What is new in ' + VERSION, NEWS);
 })();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (view) put(view.file); } // the app may be closed from here without warning

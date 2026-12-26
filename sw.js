@@ -1,4 +1,4 @@
-const CACHE = 'html-opener-v5';
+const CACHE = 'html-opener-v6';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'vendor/html2canvas-pro.min.js'];
 
 self.addEventListener('install', (e) => {
@@ -21,8 +21,13 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const hit = await cache.match(e.request, { ignoreSearch: true });
-      const fresh = fetch(e.request, { cache: 'no-cache' }).then((res) => {
-        if (res.ok) cache.put(e.request, res.clone());
+      const fresh = fetch(e.request, { cache: 'no-cache' }).then(async (res) => {
+        if (!res.ok) return res;
+        // When the app page itself has changed, open windows are told a new version is waiting.
+        if (hit && e.request.mode === 'navigate' && (await hit.clone().text()) !== (await res.clone().text())) {
+          for (const c of await self.clients.matchAll()) c.postMessage({ t: 'update' });
+        }
+        cache.put(e.request, res.clone());
         return res;
       });
       if (!hit) return fresh;
