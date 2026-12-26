@@ -12,14 +12,15 @@
 <meta name="apple-mobile-web-app-title" content="HTML Opener">
 <!-- The page draws under the status bar and pads itself by the safe area, so nothing is cut off. -->
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#141413">
+<meta name="theme-color" content="#121211">
 <style>
   :root {
     color-scheme: dark;
-    --bg: #141413; --card: #1f1e1c; --line: #302e2a; --ink: #f1ede4; --muted: #9c968a;
-    --accent: #4fc79a; --on-accent: #0c2219; --danger: #ff7566;
-    --top: max(env(safe-area-inset-top), 12px);
+    --bg: #121211; --card: #1d1c1a; --raise: #272522; --line: #33302b; --ink: #f3efe6; --muted: #a09a8d;
+    --accent: #4fc79a; --on-accent: #0b2118; --soft: rgb(79 199 154 / 0.14); --danger: #ff7566; --warn: #f2b84b;
+    --top: max(env(safe-area-inset-top), 10px);
     --side: max(env(safe-area-inset-left), env(safe-area-inset-right), 16px);
+    --bottom: max(env(safe-area-inset-bottom), 12px);
     --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -27,81 +28,139 @@
   body {
     position: fixed; inset: 0; overflow: hidden; touch-action: manipulation;
     background: var(--bg); color: var(--ink);
-    font: 16px/1.35 -apple-system, system-ui, sans-serif;
+    font: 16px/1.35 -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
   }
-  button, input { font: inherit; color: inherit; }
+  button, input, select, textarea { font: inherit; color: inherit; }
   button { border: 0; background: none; padding: 0; cursor: pointer; }
+  svg { display: block; }
   [hidden] { display: none !important; }
-  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
 
-  /* Home */
-  .top { display: flex; align-items: flex-end; gap: 10px; padding: calc(var(--top) + 14px) var(--side) 12px; }
-  .top h1 { flex: 1; margin: 0; font-size: 30px; font-weight: 750; letter-spacing: -0.02em; }
   .pill {
-    display: inline-flex; align-items: center; justify-content: center; position: relative;
-    min-height: 40px; padding: 0 16px; border-radius: 20px; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; position: relative;
+    min-height: 40px; padding: 0 16px; border-radius: 20px; font-weight: 600; white-space: nowrap;
     background: var(--card); color: var(--ink);
   }
   .pill.go { background: var(--accent); color: var(--on-accent); }
-  .pill input { position: absolute; inset: 0; opacity: 0; width: 100%; }
-  .pill:active { transform: scale(0.97); }
-  .scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px var(--side) calc(env(safe-area-inset-bottom) + 24px); }
+  .pill.bad { background: rgb(255 117 102 / 0.14); color: var(--danger); }
+  .pill.on { background: var(--soft); color: var(--accent); }
+  .pill:active, .icon:active { transform: scale(0.96); }
+  .pill input[type=file] { position: absolute; inset: 0; opacity: 0; width: 100%; }
+  .icon { width: 40px; height: 40px; border-radius: 20px; display: inline-grid; place-items: center; background: var(--card); flex: none; position: relative; }
+  .icon.clear { background: none; }
 
-  .drop {
-    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px;
-    padding: 0 14px; margin-bottom: 14px; border-radius: 14px; text-align: left;
-    background: var(--card); border: 1px solid var(--line);
-  }
-  .drop i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
-  .drop.ok i { background: var(--accent); box-shadow: 0 0 0 4px rgb(79 199 154 / 0.18); }
+  /* Home */
+  .top { display: flex; align-items: center; gap: 8px; padding: calc(var(--top) + 12px) var(--side) 10px; }
+  .top h1 { flex: 1; margin: 0; font-size: 28px; font-weight: 760; letter-spacing: -0.02em; }
+  .tools { display: flex; gap: 8px; padding: 0 var(--side) 10px; }
+  .search { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: var(--card); color: var(--muted); }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: 16px; }
+  select.pill { appearance: none; -webkit-appearance: none; border: 0; border-radius: 12px; font-weight: 550; font-size: 15px; padding: 0 12px; }
+  .scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px var(--side) calc(var(--bottom) + 24px); }
+
+  .drop { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px; margin-bottom: 12px; border-radius: 12px; text-align: left; background: var(--card); }
+  .drop i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .drop.ok i { background: var(--accent); box-shadow: 0 0 0 4px var(--soft); }
   .drop.off i { background: var(--danger); }
-  .drop b { flex: 1; font-weight: 550; }
-  .drop span { color: var(--muted); font-size: 14px; }
+  .drop b { flex: 1; font-weight: 550; font-size: 15px; }
+  .drop span { color: var(--muted); font-size: 13px; }
 
-  #list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  #list li { display: flex; align-items: stretch; gap: 8px; }
-  .row {
-    flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left;
-    padding: 12px 14px; border-radius: 14px; background: var(--card);
-  }
-  .row:active { background: var(--line); }
-  .tag {
-    flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
-    background: rgb(79 199 154 / 0.14); color: var(--accent); font: 600 12px var(--mono);
-  }
-  .txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  #list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  #list.rows { display: grid; gap: 8px; }
+  .card { position: relative; border-radius: 16px; background: var(--card); overflow: hidden; }
+  .card .open { display: block; width: 100%; text-align: left; }
+  .card .open:active { background: var(--raise); }
+  .thumb { display: block; position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: #fff; border-bottom: 1px solid var(--line); }
+  .thumb iframe { position: absolute; top: 0; left: 0; width: 800px; height: 600px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  .txt { display: grid; gap: 2px; padding: 10px 44px 12px 12px; min-width: 0; }
   .txt b, .txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .txt b { font-weight: 600; }
-  .txt small { color: var(--muted); font: 12px var(--mono); }
-  .new { flex: none; padding: 3px 8px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 700; }
-  .rm { flex: none; padding: 0 14px; border-radius: 14px; background: rgb(255 117 102 / 0.14); color: var(--danger); font-weight: 600; }
+  .txt b { font-weight: 600; font-size: 15px; }
+  .txt small { color: var(--muted); font: 11px var(--mono); }
+  .dots { position: absolute; right: 2px; bottom: 6px; width: 40px; height: 40px; display: grid; place-items: center; color: var(--muted); }
+  .marks { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; pointer-events: none; }
+  .new, .pinned { padding: 3px 8px; border-radius: 9px; font-size: 11px; font-weight: 700; background: var(--accent); color: var(--on-accent); }
+  .pinned { background: var(--warn); color: #2a1f05; }
+  .rows .card .open { display: flex; align-items: center; gap: 12px; padding: 10px 44px 10px 12px; }
+  .rows .txt { padding: 0; flex: 1; }
+  .rows .marks { position: static; }
+  .rows .dots { top: 50%; bottom: auto; transform: translateY(-50%); }
+  .tag { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--soft); color: var(--accent); font: 600 11px var(--mono); }
 
-  #empty { margin: 18vh auto 0; max-width: 300px; text-align: center; }
-  #empty h2 { margin: 0 0 8px; font-size: 20px; }
-  #empty p { margin: 0; color: var(--muted); }
+  .hint { margin: 16vh auto 0; max-width: 300px; text-align: center; }
+  .hint h2 { margin: 0 0 8px; font-size: 20px; }
+  .hint p { margin: 0; color: var(--muted); }
 
   /* Viewer */
-  .bar { display: flex; align-items: center; gap: 8px; padding: calc(var(--top) + 4px) var(--side) 8px; border-bottom: 1px solid var(--line); }
-  #back { min-height: 40px; padding-right: 6px; color: var(--accent); font-weight: 600; white-space: nowrap; }
-  #vname { flex: 1; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  .sw { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--muted); font-size: 13px; }
-  .sw input { appearance: none; -webkit-appearance: none; width: 42px; height: 26px; border-radius: 13px; background: var(--line); position: relative; margin: 0; transition: background 0.15s; }
-  .sw input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); transition: transform 0.15s; }
-  .sw input:checked { background: var(--accent); }
-  .sw input:checked::after { transform: translateX(16px); }
-  #stage { flex: 1; min-height: 0; display: flex; background: #fff; }
-  #stage iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+  .bar { display: flex; align-items: center; gap: 6px; padding: calc(var(--top) + 2px) calc(var(--side) - 6px) 6px; }
+  .bar .ttl { flex: 1; min-width: 0; display: grid; }
+  .bar .ttl b, .bar .ttl small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .ttl b { font-size: 15px; font-weight: 620; }
+  .bar .ttl small { font: 11px var(--mono); color: var(--muted); }
+  .bar .pill { min-height: 34px; padding: 0 12px; font-size: 13px; border-radius: 17px; }
+  .icon.alert::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+  #prog { height: 2px; background: var(--line); flex: none; }
+  #prog i { display: block; height: 100%; width: 0; background: var(--accent); }
+  .strip { display: flex; align-items: center; gap: 8px; padding: 8px var(--side); background: var(--card); border-bottom: 1px solid var(--line); font-size: 13px; flex: none; }
+  .strip span { flex: 1; min-width: 0; }
+  .strip .pill { min-height: 32px; padding: 0 12px; font-size: 13px; background: var(--raise); }
+  .strip .pill.go { background: var(--accent); }
+  .strip input { flex: 1; min-width: 0; min-height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; }
+  .strip small { font: 12px var(--mono); color: var(--muted); min-width: 44px; text-align: center; }
+  #stage { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #fff; }
+  #stage iframe { position: absolute; top: 0; left: 0; border: 0; background: #fff; transform-origin: 0 0; }
+  #viewer.full .bar, #viewer.full #prog { display: none; }
+  #unfull { position: absolute; right: 14px; bottom: calc(var(--bottom) + 8px); width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; background: rgb(18 18 17 / 0.72); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 
-  /* Drop sheet */
-  dialog { width: min(92vw, 380px); padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); color: var(--ink); }
-  dialog::backdrop { background: rgb(0 0 0 / 0.6); }
-  dialog h2 { margin: 0 0 6px; font-size: 20px; }
-  dialog p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
-  dialog input { width: 100%; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font: 13px var(--mono); }
-  dialog .acts { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
-  dialog .acts .pill { flex: 1; background: var(--bg); }
-  dialog .acts .pill.go { background: var(--accent); }
-  #dlgErr { color: var(--danger); min-height: 18px; margin: 8px 0 0; }
+  /* Source */
+  #srcBody { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
+  #srcLines { margin: 0; padding: 8px 12px 40px 56px; font: 12px/1.5 var(--mono); }
+  #srcLines li { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 6px; }
+  #srcLines li::marker { color: var(--muted); }
+  #srcEdit { width: 100%; height: 100%; border: 0; outline: 0; resize: none; padding: 12px; background: var(--bg); font: 13px/1.5 var(--mono); }
+
+  /* Sheet */
+  dialog#sheet {
+    width: 100%; max-width: 520px; max-height: 86dvh; margin: auto auto 0; padding: 0 0 var(--bottom);
+    border: 0; border-radius: 22px 22px 0 0; background: var(--card); color: var(--ink); overflow: auto;
+  }
+  dialog#sheet::backdrop { background: rgb(0 0 0 / 0.55); }
+  .sh { position: sticky; top: 0; display: flex; align-items: center; gap: 8px; padding: 14px 12px 8px 18px; background: var(--card); z-index: 1; }
+  .sh h2 { flex: 1; margin: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sh .icon { background: var(--raise); }
+  #sheetBody { padding: 4px 16px 8px; display: grid; gap: 12px; }
+  #sheetBody p { margin: 0; color: var(--muted); font-size: 14px; }
+  .lab { font-size: 12px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-bottom: -6px; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--bg); }
+  .seg button { min-height: 36px; border-radius: 10px; font-weight: 600; font-size: 14px; color: var(--muted); }
+  .seg button.on { background: var(--raise); color: var(--ink); }
+  .line { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  .line > span { flex: 1; }
+  .line .pill { background: var(--raise); }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .acts .pill { background: var(--raise); border-radius: 14px; min-height: 46px; justify-content: flex-start; font-weight: 560; }
+  .acts .pill.go { background: var(--accent); justify-content: center; }
+  .acts .pill.bad { background: rgb(255 117 102 / 0.14); }
+  .acts .wide { grid-column: 1 / -1; }
+  .field { width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; }
+  textarea.field { padding: 10px 12px; min-height: 130px; font: 13px/1.45 var(--mono); resize: vertical; }
+  .tog { appearance: none; -webkit-appearance: none; width: 46px; height: 28px; border-radius: 14px; background: var(--line); position: relative; margin: 0; flex: none; transition: background 0.15s; }
+  .tog::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); transition: transform 0.15s; }
+  .tog:checked { background: var(--accent); }
+  .tog:checked::after { transform: translateX(18px); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .logs { display: grid; gap: 4px; font: 12px/1.45 var(--mono); }
+  .logs div { padding: 6px 8px; border-radius: 8px; background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .logs .error { color: var(--danger); } .logs .warn { color: var(--warn); }
+  .outline { display: grid; }
+  .outline button { text-align: left; min-height: 40px; padding: 6px 8px; border-radius: 10px; }
+  .outline button:active { background: var(--raise); }
+  .outline .l2 { padding-left: 22px; color: var(--ink); } .outline .l3 { padding-left: 38px; color: var(--muted); font-size: 14px; }
+  .err { color: var(--danger) !important; min-height: 18px; }
+  a.pill { text-decoration: none; }
+
+  #toast { position: absolute; left: 50%; bottom: calc(var(--bottom) + 18px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); padding: 10px 10px 10px 16px; border-radius: 16px; background: #f3efe6; color: #121211; font-size: 14px; font-weight: 550; z-index: 50; box-shadow: 0 8px 30px rgb(0 0 0 / 0.5); }
+  #toast button { min-height: 32px; padding: 0 12px; border-radius: 10px; background: #121211; color: #f3efe6; font-weight: 650; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -110,62 +169,169 @@
 <section id="home" class="screen">
   <header class="top">
     <h1>HTML Opener</h1>
-    <button id="edit" class="pill" hidden>Edit</button>
-    <label class="pill go">Add<input id="pick" type="file" multiple accept=".html,.htm,.xhtml,text/html" aria-label="Add HTML files"></label>
+    <button id="gear" class="icon" aria-label="Settings"></button>
+    <button id="add" class="pill go">Add</button>
   </header>
+  <div class="tools">
+    <label class="search"><span id="qIcon"></span><input id="q" type="search" placeholder="Search name or content" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search files"></label>
+    <select id="sort" class="pill" aria-label="Sort files">
+      <option value="recent">Recent</option><option value="name">Name</option><option value="size">Size</option>
+    </select>
+  </div>
   <div class="scroll">
     <button id="drop" class="drop"><i></i><b id="dropName">Drop from Mac</b><span id="dropNote">Connect</span></button>
-    <ul id="list"></ul>
-    <div id="empty">
+    <div id="list"></div>
+    <div id="empty" class="hint">
       <h2>No files yet</h2>
-      <p>Tap Add and pick one or many HTML files. They stay in this list, on this phone, and open with one tap.</p>
+      <p>Tap Add to pick files or paste HTML. They stay in this list, on this phone, and open with one tap.</p>
     </div>
+    <div id="none" class="hint" hidden><p>No file matches that search.</p></div>
   </div>
 </section>
 
 <section id="viewer" class="screen" hidden>
   <header class="bar">
-    <button id="back" aria-label="Back to files">&#8249; Files</button>
-    <span id="vname"></span>
-    <label class="sw" title="Off: the file cannot load or send anything over the internet">Internet<input id="net" type="checkbox"></label>
+    <button id="back" class="icon clear" aria-label="Back to files"></button>
+    <button id="ttl" class="ttl" aria-label="Scroll to top"><b id="vname"></b><small id="vsub"></small></button>
+    <button id="desk" class="pill" aria-pressed="false">Desktop</button>
+    <button id="more" class="icon clear" aria-label="More"></button>
   </header>
+  <div id="prog"><i></i></div>
+  <div id="findbar" class="strip" hidden>
+    <input id="findQ" type="search" placeholder="Find in page" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Find in page">
+    <small id="findCount">0</small>
+    <button id="findPrev" class="pill" aria-label="Previous match">&#8249;</button>
+    <button id="findNext" class="pill" aria-label="Next match">&#8250;</button>
+    <button id="findDone" class="pill">Done</button>
+  </div>
+  <div id="banner" class="strip" hidden>
+    <span id="bannerText"></span>
+    <button id="bannerAllow" class="pill go">Allow</button>
+    <button id="bannerHide" class="pill">Hide</button>
+  </div>
   <div id="stage"></div>
+  <button id="unfull" hidden aria-label="Leave full screen"></button>
 </section>
 
-<dialog id="dlg">
-  <h2>Drop from Mac</h2>
-  <p>Paste the link of your paired Drop page. HTML files shared from the Mac then appear here by themselves, on the same wifi.</p>
-  <input id="dropUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://192.168.x.x:40078/key/" aria-label="Paired Drop link">
-  <p id="dlgErr"></p>
-  <div class="acts">
-    <button id="dlgPaste" class="pill">Paste</button>
-    <button id="dlgSave" class="pill go">Connect</button>
-  </div>
-  <div class="acts">
-    <button id="dlgOff" class="pill" hidden>Disconnect</button>
-    <button id="dlgClose" class="pill">Close</button>
-  </div>
+<section id="source" class="screen" hidden>
+  <header class="bar">
+    <button id="srcDone" class="pill">Done</button>
+    <span class="ttl"><b>Source</b><small id="srcSub"></small></span>
+    <button id="srcCopy" class="pill">Copy</button>
+    <button id="srcMode" class="pill">Edit</button>
+  </header>
+  <div id="srcBody"></div>
+</section>
+
+<dialog id="sheet">
+  <div class="sh"><h2 id="sheetTitle"></h2><button id="sheetClose" class="icon" aria-label="Close"></button></div>
+  <div id="sheetBody"></div>
 </dialog>
+<div id="toast" hidden><span id="toastText"></span><button id="toastAct" hidden></button></div>
 
 <script>
-// Policy placed inside the opened file while Internet is off: inline code and
+/* ================= constants ================= */
+// Policy placed inside an opened file while Internet is off: inline code and
 // embedded data run, every network load and form post is refused.
 const OFFLINE_POLICY = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; " +
   "style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; " +
   "media-src data: blob:; form-action 'none'; base-uri 'none'";
+const CSP_META = '<meta http-equiv="Content-Security-Policy" content="' + OFFLINE_POLICY + '">';
 const LEFT_PAGE = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">' +
   '<body style="font:16px -apple-system,sans-serif;padding:24px">This file tried to open another page. ' +
   'It was stopped. Turn Internet on if you trust the file.';
-const IS_PAGE = /\.x?html?$/i;
+// Added to a file in Phone view, before the helper narrows whatever is still too wide.
+const PHONE_CSS = 'html{-webkit-text-size-adjust:100%!important}' +
+  'html,body{min-width:0!important;max-width:100%!important;width:auto!important}' +
+  'img,video,canvas,svg,iframe,embed,object{max-width:100%!important;height:auto}' +
+  'pre,table{display:block!important;max-width:100%!important;overflow-x:auto!important}' +
+  'body{overflow-wrap:anywhere!important}';
+const DOC_CSS = 'body{font:16px/1.55 -apple-system,system-ui,sans-serif;margin:0;padding:20px;color:#1b1a18;background:#fff}' +
+  'pre{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}' +
+  'p code,li code{background:#f0eee8;padding:1px 5px;border-radius:4px;font-size:.9em}' +
+  'h1,h2,h3{line-height:1.25}blockquote{margin:0;padding-left:14px;border-left:3px solid #ccc;color:#555}' +
+  'table{border-collapse:collapse;font-size:14px}th,td{border:1px solid #d6d2c8;padding:6px 10px;text-align:left}th{background:#f4f1ea}' +
+  '.art{display:grid;place-items:center;min-height:90vh}.art svg{max-width:100%;height:auto}a{color:#0b6e4f}';
+const DESKTOP_WIDTH = 1024;
+const DROP_TYPES = /\.(x?html?|svg|md|markdown)$/i;
+const PICK_TYPES = '.html,.htm,.xhtml,.svg,.md,.markdown,.txt,.json,.csv,.log,text/html,text/plain,text/markdown,text/csv,application/json,image/svg+xml';
+const SVG = (d) => '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const ICON = {
+  back: SVG('<path d="M12.5 4 6.5 10l6 6"/>'),
+  more: SVG('<circle cx="4" cy="10" r="1.3" fill="currentColor"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><circle cx="16" cy="10" r="1.3" fill="currentColor"/>'),
+  gear: SVG('<path d="M3 6h9m4 0h1M3 14h3m4 0h7"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>'),
+  search: SVG('<circle cx="9" cy="9" r="5"/><path d="m13 13 4 4"/>'),
+  close: SVG('<path d="M5 5l10 10M15 5 5 15"/>'),
+  full: SVG('<path d="M8 4H4v4M12 4h4v4M8 16H4v-4M12 16h4v-4"/>'),
+};
 
+/* ================= small helpers ================= */
 const $ = (id) => document.getElementById(id);
-let files = [];        // every saved file, newest use first
-let editing = false;
-let open = null;       // the file in the viewer
-let dropState = 'none'; // none | ok | off
-let dropNote = '';
+const set = Object.assign({ mode: 'auto', layout: 'grid', sort: 'recent', reopen: false }, JSON.parse(localStorage.getItem('set') || '{}'));
+const saveSet = () => localStorage.setItem('set', JSON.stringify(set));
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+const num = (v) => (Number.isFinite(+v) ? +v : 0);
+const label = (f) => f.title || f.name;
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const rnd = () => Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join('');
 
-/* ---------- storage ---------- */
+// File names, titles and log lines are untrusted: they only ever go in as text.
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k === 'icon') n.innerHTML = ICON[v];
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v);
+  }
+  n.append(...kids.filter((k) => k != null));
+  return n;
+}
+function kb(n) { return n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+function when(t) {
+  const d = new Date(t), now = new Date();
+  return d.toDateString() === now.toDateString()
+    ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+    : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+
+let toastTimer = 0;
+function toast(text, act, fn) {
+  clearTimeout(toastTimer);
+  $('toastText').textContent = text;
+  $('toastAct').hidden = !act;
+  $('toastAct').textContent = act || '';
+  $('toastAct').onclick = () => { $('toast').hidden = true; fn(); };
+  $('toast').hidden = false;
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, act ? 6000 : 2600);
+}
+
+function openSheet(title, ...nodes) {
+  $('sheetTitle').textContent = title;
+  $('sheetBody').replaceChildren(...nodes.filter(Boolean));
+  if (!$('sheet').open) $('sheet').showModal();
+  $('sheet').scrollTop = 0;
+}
+const closeSheet = () => { if ($('sheet').open) $('sheet').close(); };
+const act = (text, fn, cls) => el('button', { class: 'pill ' + (cls || ''), text, onclick: fn });
+function seg(options, value, pick) {
+  const box = el('div', { class: 'seg' });
+  for (const [val, text] of options) {
+    box.append(el('button', { class: val === value ? 'on' : '', text, 'data-v': val, onclick: () => {
+      for (const b of box.children) b.classList.toggle('on', b.dataset.v === val);
+      pick(val);
+    } }));
+  }
+  return box;
+}
+function toggle(text, value, change) {
+  const box = el('input', { type: 'checkbox', class: 'tog', 'aria-label': text, onchange: () => change(box.checked) });
+  box.checked = value;
+  return el('label', { class: 'line' }, el('span', { text }), box);
+}
+
+/* ================= storage ================= */
 const db = new Promise((res, rej) => {
   const r = indexedDB.open('html-opener', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('files', { keyPath: 'id', autoIncrement: true });
@@ -181,134 +347,692 @@ async function store(mode, fn) {
     t.onerror = t.onabort = () => rej(t.error);
   });
 }
+const put = (f) => store('readwrite', (s) => s.put(f));
 
-// A file name is unique in the list: adding the same name again replaces the old copy.
-async function save(name, html, dropKey) {
-  const old = files.find((f) => f.name === name);
-  const title = new DOMParser().parseFromString(html, 'text/html').title.trim().slice(0, 120);
-  const rec = { name, html, title, size: new Blob([html]).size, used: Date.now(), fresh: true, net: old ? old.net : false, dropKey: dropKey || null };
-  if (old) rec.id = old.id;
-  rec.id = await store('readwrite', (s) => s.put(rec));
+let files = [];
+const titleOf = (html) => new DOMParser().parseFromString(html, 'text/html').title.trim().slice(0, 120);
+
+// A file name is unique in the list: adding the same name again replaces the content
+// and keeps what the user chose for it (pin, name, view, Internet).
+async function save(name, html, extra) {
+  const old = files.find((f) => f.name === name) || {};
+  const rec = Object.assign({}, old, { name, html, size: new Blob([html]).size, used: Date.now(), fresh: true, p: 0 }, extra || {});
+  if (!rec.named) rec.title = titleOf(html);
+  if (!rec.added) rec.added = Date.now();
+  rec.id = await put(rec);
   files = files.filter((f) => f.id !== rec.id).concat(rec);
   return rec;
 }
 
-/* ---------- list ---------- */
-function kb(n) { return n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
-function when(t) {
-  const d = new Date(t), now = new Date();
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return d.toDateString() === now.toDateString() ? 'today ' + time : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+/* ================= turning other file types into a page ================= */
+const page = (title, body) => '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' +
+  esc(title) + '</title><style>' + DOC_CSS + '</style></head><body>' + body + '</body></html>';
+
+function md(src) {
+  const out = []; let list = null, code = null, para = [];
+  const inline = (t) => esc(t)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>')
+    .replace(/\[([^\]]+)\]\(((?:https?:|mailto:|#)[^)\s]*)\)/g, '<a href="$2">$1</a>');
+  const flush = () => {
+    if (para.length) out.push('<p>' + inline(para.join(' ')) + '</p>');
+    para = [];
+    if (list) out.push('</' + list + '>');
+    list = null;
+  };
+  const fence = () => { out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>'); code = null; };
+  for (const line of src.split(/\r?\n/)) {
+    let m;
+    if (code !== null) { if (/^```/.test(line)) fence(); else code.push(line); }
+    else if (/^```/.test(line)) { flush(); code = []; }
+    else if ((m = line.match(/^(#{1,6})\s+(.*)/))) { flush(); out.push('<h' + m[1].length + '>' + inline(m[2]) + '</h' + m[1].length + '>'); }
+    else if (/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line)) { flush(); out.push('<hr>'); }
+    else if ((m = line.match(/^\s*(?:[-*+]|(\d+)[.)])\s+(.*)/))) {
+      const kind = m[1] ? 'ol' : 'ul';
+      if (para.length || list !== kind) { flush(); out.push('<' + kind + '>'); list = kind; }
+      out.push('<li>' + inline(m[2]) + '</li>');
+    }
+    else if ((m = line.match(/^>\s?(.*)/))) { flush(); out.push('<blockquote>' + inline(m[1]) + '</blockquote>'); }
+    else if (!line.trim()) flush();
+    else { if (list) flush(); para.push(line.trim()); }
+  }
+  if (code !== null) fence();
+  flush();
+  return out.join('\n');
 }
-function el(tag, cls, text) {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text != null) n.textContent = text; // file names and titles are untrusted: text only, never markup
-  return n;
+
+function csv(src) {
+  const rows = []; let row = [], cell = '', quoted = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) { if (c !== '"') cell += c; else if (src[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return '<table>' + rows.slice(0, 5000).map((r, i) => '<tr>' + r.map((c) => (i ? '<td>' : '<th>') + esc(c) + (i ? '</td>' : '</th>')).join('') + '</tr>').join('') + '</table>';
+}
+
+function toHtml(name, text) {
+  const ext = (name.match(/\.([a-z0-9]+)$/i) || ['', ''])[1].toLowerCase();
+  if (['html', 'htm', 'xhtml'].includes(ext)) return text;
+  if (ext === 'svg') return page(name, '<div class="art">' + text + '</div>');
+  if (ext === 'md' || ext === 'markdown') return page(name, md(text));
+  if (ext === 'csv') return page(name, csv(text));
+  if (ext === 'json') { try { text = JSON.stringify(JSON.parse(text), null, 2); } catch (e) { /* shown as it is */ } }
+  return page(name, '<pre>' + esc(text) + '</pre>');
+}
+
+/* ================= library ================= */
+function shown() {
+  const q = $('q').value.trim().toLowerCase();
+  const hit = (f) => !q || f.name.toLowerCase().includes(q) || (f.title || '').toLowerCase().includes(q) || (q.length > 2 && f.html.toLowerCase().includes(q));
+  const by = {
+    recent: (a, b) => b.used - a.used,
+    name: (a, b) => label(a).localeCompare(label(b)),
+    size: (a, b) => b.size - a.size,
+  }[set.sort];
+  return files.filter(hit).sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || by(a, b));
+}
+
+// A still picture of the page: scripts off, network off, scaled into the card.
+const thumbs = new IntersectionObserver((seen) => {
+  for (const s of seen) {
+    if (!s.isIntersecting || s.target.firstChild) continue;
+    const f = files.find((x) => x.id === +s.target.dataset.id);
+    if (!f) continue;
+    const frame = el('iframe', { sandbox: '', tabindex: '-1', 'aria-hidden': 'true', title: '' });
+    frame.style.transform = 'scale(' + s.target.clientWidth / 800 + ')';
+    frame.srcdoc = inject(f.html, CSP_META + '<style>html{overflow:hidden!important}</style>');
+    s.target.append(frame);
+  }
+}, { rootMargin: '200px' });
+
+function card(f) {
+  const open = el('button', { class: 'open', 'aria-label': 'Open ' + label(f), onclick: () => openFile(f) });
+  const marks = el('span', { class: 'marks' }, f.pin ? el('span', { class: 'pinned', text: 'Pinned' }) : null, f.fresh ? el('span', { class: 'new', text: 'New' }) : null);
+  const txt = el('span', { class: 'txt' }, el('b', { text: label(f) }), el('small', { text: [when(f.used), kb(f.size)].join(' · ') }));
+  if (set.layout === 'grid') {
+    const t = el('span', { class: 'thumb', 'data-id': f.id });
+    thumbs.observe(t);
+    open.append(t, txt);
+    return el('div', { class: 'card' }, open, marks, el('button', { class: 'dots', icon: 'more', 'aria-label': 'More for ' + label(f), onclick: () => fileMenu(f) }));
+  }
+  open.append(el('span', { class: 'tag', text: '</>' }), txt, marks);
+  return el('div', { class: 'card' }, open, el('button', { class: 'dots', icon: 'more', 'aria-label': 'More for ' + label(f), onclick: () => fileMenu(f) }));
 }
 
 function render() {
-  files.sort((a, b) => b.used - a.used);
-  if (!files.length) editing = false;
+  const list = shown();
+  thumbs.disconnect();
+  $('list').className = set.layout === 'grid' ? 'grid' : 'rows';
+  $('list').replaceChildren(...list.map(card));
   $('empty').hidden = files.length > 0;
-  $('edit').hidden = files.length === 0;
-  $('edit').textContent = editing ? 'Done' : 'Edit';
-  $('list').replaceChildren(...files.map((f) => {
-    const li = el('li');
-    const row = el('button', 'row');
-    const txt = el('span', 'txt');
-    txt.append(el('b', '', f.title || f.name), el('small', '', [when(f.used), kb(f.size), f.title ? f.name : ''].filter(Boolean).join(' · ')));
-    row.append(el('span', 'tag', '</>'), txt);
-    if (f.fresh) row.append(el('span', 'new', 'New'));
-    row.addEventListener('click', () => openFile(f));
-    li.append(row);
-    if (editing) {
-      const rm = el('button', 'rm', 'Remove');
-      rm.addEventListener('click', () => remove(f));
-      li.append(rm);
-    }
-    return li;
-  }));
-  $('drop').className = 'drop ' + dropState;
-  $('dropName').textContent = dropState === 'none' ? 'Drop from Mac' : dropState === 'ok' ? 'Drop connected' : 'Drop: Mac not reachable';
-  $('dropNote').textContent = dropState === 'none' ? 'Connect' : dropNote;
+  $('none').hidden = !(files.length && !list.length);
+  $('sort').value = set.sort;
+  paintDrop();
+}
+
+function fileMenu(f) {
+  openSheet(label(f),
+    el('div', { class: 'acts' },
+      act('Open', () => { closeSheet(); openFile(f); }, 'go wide'),
+      act(f.pin ? 'Unpin' : 'Pin to top', () => { f.pin = !f.pin; put(f); closeSheet(); render(); }),
+      act('Rename', () => renameSheet(f)),
+      act('Share', () => share(f)),
+      act('Info', () => infoSheet(f)),
+      localStorage.getItem('drop') ? act('Send to Mac', () => sendToMac(f)) : null,
+      act('Delete', () => { closeSheet(); remove(f); }, 'bad')));
+}
+
+function renameSheet(f) {
+  const box = el('input', { class: 'field', value: label(f), 'aria-label': 'Name', autocomplete: 'off' });
+  const done = () => {
+    const name = box.value.trim();
+    if (!name) return;
+    f.title = name.slice(0, 120); f.named = true;
+    put(f); closeSheet(); render();
+    if (view && view.file === f) $('vname').textContent = label(f);
+  };
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(); });
+  openSheet('Rename', box, el('p', { text: 'File name: ' + f.name }), el('div', { class: 'acts' }, act('Save', done, 'go wide')));
+  box.focus(); box.select();
+}
+
+function stats(f) {
+  const doc = new DOMParser().parseFromString(f.html, 'text/html');
+  const hosts = new Set();
+  for (const n of doc.querySelectorAll('script[src],link[href],img[src],iframe[src],video[src],audio[src],source[src]')) {
+    const raw = n.getAttribute('src') || n.getAttribute('href');
+    if (/^(https?:)?\/\//i.test(raw)) { try { hosts.add(new URL(raw, 'https://x/').hostname); } catch (e) { /* not a URL */ } }
+  }
+  const scripts = doc.scripts.length;
+  doc.querySelectorAll('script,style,noscript').forEach((n) => n.remove());
+  const text = (doc.body ? doc.body.textContent : '').replace(/\s+/g, ' ').trim();
+  return { hosts: [...hosts], scripts, text, words: text ? text.split(' ').length : 0 };
+}
+
+function infoSheet(f) {
+  const s = stats(f);
+  const row = (k, v) => [el('dt', { text: k }), el('dd', { text: v })];
+  openSheet('Info', el('dl', { class: 'kv' },
+    ...row('Name', label(f)), ...row('File', f.name), ...row('Size', kb(f.size)),
+    ...row('Added', new Date(f.added || f.used).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })),
+    ...row('From', { drop: 'Drop from Mac', clip: 'Pasted', phone: 'This phone' }[f.src] || 'This phone'),
+    ...row('Words', String(s.words)), ...row('Scripts', String(s.scripts)),
+    ...row('Loads from', s.hosts.length ? s.hosts.join(', ') : 'Nothing online'),
+    ...row('Internet', f.net ? 'Allowed' : 'Blocked')));
 }
 
 async function remove(f) {
   await store('readwrite', (s) => s.delete(f.id));
   files = files.filter((x) => x.id !== f.id);
-  if (f.dropKey) { // keep a removed file from coming straight back while the Mac still shares it
-    const skip = JSON.parse(localStorage.getItem('dropSkip') || '[]');
-    localStorage.setItem('dropSkip', JSON.stringify(skip.concat(f.dropKey).slice(-50)));
+  const skip = JSON.parse(localStorage.getItem('dropSkip') || '[]');
+  // A removed file must not come straight back while the Mac still shares it.
+  if (f.dropKey) localStorage.setItem('dropSkip', JSON.stringify(skip.concat(f.dropKey).slice(-50)));
+  render();
+  toast('Deleted ' + label(f), 'Undo', async () => {
+    if (f.dropKey) localStorage.setItem('dropSkip', JSON.stringify(skip));
+    await put(f);
+    files.push(f);
+    render();
+  });
+}
+
+async function addFiles(picked) {
+  let last = null, restored = 0;
+  for (const file of picked) {
+    const text = await file.text();
+    if (/\.json$/i.test(file.name)) {
+      let data = null;
+      try { data = JSON.parse(text); } catch (e) { /* plain JSON text, shown as a page */ }
+      if (data && data.htmlOpenerBackup === 1 && Array.isArray(data.files)) {
+        for (const b of data.files) {
+          if (typeof b.name !== 'string' || typeof b.html !== 'string') continue;
+          await save(b.name, b.html, { title: String(b.title || ''), named: !!b.named, pin: !!b.pin, net: !!b.net, src: b.src, fresh: false, used: num(b.used) || Date.now() });
+          restored++;
+        }
+        continue;
+      }
+    }
+    last = await save(file.name, toHtml(file.name, text), { src: 'phone' });
   }
   render();
+  if (restored) toast('Restored ' + restored + ' files');
+  else if (picked.length === 1 && last) openFile(last);
+  else if (picked.length > 1) toast('Added ' + picked.length + ' files');
 }
 
-$('edit').addEventListener('click', () => { editing = !editing; render(); });
-$('pick').addEventListener('change', async () => {
-  const picked = [...$('pick').files];
-  $('pick').value = '';
-  let last = null;
-  for (const file of picked) last = await save(file.name, await file.text());
-  render();
-  if (picked.length === 1) openFile(last);
-});
+function addSheet() {
+  const pick = el('input', { type: 'file', multiple: true, accept: PICK_TYPES, id: 'pick', 'aria-label': 'Choose files', onchange: () => { const got = [...pick.files]; closeSheet(); addFiles(got); } });
+  const box = el('textarea', { class: 'field', id: 'pasteBox', placeholder: 'Or paste HTML, Markdown or text here', 'aria-label': 'Pasted content', autocapitalize: 'off', spellcheck: 'false' });
+  const err = el('p', { class: 'err' });
+  const savePaste = async () => {
+    const text = box.value.trim();
+    if (!text) { err.textContent = 'Nothing to save yet.'; return; }
+    const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '');
+    const name = 'pasted-' + stamp + (/<[a-z!][\s\S]*>/i.test(text) ? '.html' : '.txt');
+    const rec = await save(name, toHtml(name, text), { src: 'clip' });
+    closeSheet(); render(); openFile(rec);
+  };
+  openSheet('Add files',
+    el('div', { class: 'acts' }, el('label', { class: 'pill go wide' }, 'Choose files', pick)),
+    el('p', { text: 'HTML, SVG, Markdown, CSV, JSON and text. Pick several at once.' }),
+    box, err,
+    el('div', { class: 'acts' },
+      act('Paste clipboard', async () => {
+        try { box.value = await navigator.clipboard.readText(); err.textContent = ''; }
+        catch (e) { err.textContent = 'Could not read the clipboard. Paste into the box.'; }
+      }),
+      act('Save pasted', savePaste, 'go')));
+}
 
-/* ---------- viewer ---------- */
-// The meta tag must come right after the doctype: before it, the page drops to quirks mode.
-function withPolicy(html) {
-  const meta = '<meta http-equiv="Content-Security-Policy" content="' + OFFLINE_POLICY + '">';
+/* ================= share and backup ================= */
+async function shareOrSave(file) {
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: file.name }); }
+    catch (e) { if (e.name !== 'AbortError') toast('Could not share'); }
+    return;
+  }
+  const a = el('a', { href: URL.createObjectURL(file), download: file.name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const share = (f) => shareOrSave(new File([f.html], /\.x?html?$/i.test(f.name) ? f.name : f.name + '.html', { type: 'text/html' }));
+
+function backup() {
+  const keep = files.map(({ name, html, title, named, pin, net, src, used }) => ({ name, html, title, named, pin, net, src, used }));
+  const body = JSON.stringify({ htmlOpenerBackup: 1, made: new Date().toISOString(), files: keep });
+  return shareOrSave(new File([body], 'html-opener-backup-' + new Date().toISOString().slice(0, 10) + '.json', { type: 'application/json' }));
+}
+
+async function sendToMac(f) {
+  const base = localStorage.getItem('drop');
+  if (!base) return toast('Connect Drop first');
+  closeSheet();
+  toast('Sending to Mac');
+  try {
+    // Sent as plain text so the browser makes one simple request the Mac answers directly.
+    const name = /\.x?html?$/i.test(f.name) ? f.name : f.name + '.html';
+    const res = await fetch(base + 'up?name=' + encodeURIComponent(name), { method: 'POST', body: new Blob([f.html], { type: 'text/plain' }) });
+    toast(res.ok ? 'Sent to Mac: Downloads/drop' : 'Mac refused the file');
+  } catch (e) { toast('Mac not reachable'); }
+}
+
+/* ================= settings ================= */
+function settingsSheet() {
+  let armed = false;
+  const wipe = act('Delete all files', async () => {
+    if (!armed) { armed = true; wipe.textContent = 'Tap again to delete all'; return; }
+    await store('readwrite', (s) => s.clear());
+    files = []; closeSheet(); render(); toast('All files deleted');
+  }, 'bad wide');
+  const restore = el('input', { type: 'file', accept: '.json,application/json', 'aria-label': 'Restore a backup', onchange: () => { const got = [...restore.files]; closeSheet(); addFiles(got); } });
+  const total = files.reduce((n, f) => n + f.size, 0);
+  openSheet('Settings',
+    el('div', { class: 'lab', text: 'Open files in' }),
+    seg([['auto', 'Auto'], ['phone', 'Phone'], ['desktop', 'Desktop']], set.mode, (v) => { set.mode = v; saveSet(); }),
+    el('div', { class: 'lab', text: 'File list' }),
+    seg([['grid', 'Previews'], ['rows', 'Compact']], set.layout, (v) => { set.layout = v; saveSet(); render(); }),
+    toggle('Reopen the last file at launch', set.reopen, (v) => { set.reopen = v; saveSet(); }),
+    el('div', { class: 'lab', text: 'Your files' }),
+    el('p', { id: 'usage', text: files.length + ' files, ' + kb(total) }),
+    el('div', { class: 'acts' },
+      act('Back up all', backup),
+      el('label', { class: 'pill' }, 'Restore backup', restore),
+      act('Drop from Mac', dropSheet, 'wide'),
+      wipe));
+}
+
+/* ================= viewer ================= */
+let view = null; // { file, frame, up, down, mode, zoom, autoW, tries, logs, blocked, m, found }
+
+// Added markup must come right after the doctype: before it, the page drops to quirks mode.
+function inject(html, extra) {
   const m = html.match(/^\uFEFF?\s*<!doctype[^>]*>/i);
-  return m ? m[0] + meta + html.slice(m[0].length) : meta + html;
+  return m ? m[0] + extra + html.slice(m[0].length) : extra + html;
 }
 
-function show(html, guard) {
+// Runs inside the opened file, ahead of its own scripts. It is the only way to learn
+// anything about the page, because the frame has its own empty origin. Everything it
+// reports is treated as untrusted: the file's scripts share the frame with it.
+function HELPER(cfg) {
+  var me = document.currentScript;
+  if (me) me.remove();
+  var de = document.documentElement;
+  var send = function (t, d) { d = d || {}; d.__ho = cfg.up; d.t = t; parent.postMessage(d, '*'); };
+
+  function fmt(v) {
+    if (v instanceof Error) return v.stack || v.message;
+    if (v && typeof v === 'object') { try { return JSON.stringify(v); } catch (e) { /* falls through */ } }
+    return String(v);
+  }
+  ['log', 'info', 'warn', 'error'].forEach(function (lvl) {
+    var orig = console[lvl];
+    console[lvl] = function () {
+      try { send('log', { lvl: lvl, msg: [].map.call(arguments, fmt).join(' ').slice(0, 2000) }); } catch (e) { /* never break the page */ }
+      return orig.apply(console, arguments);
+    };
+  });
+  addEventListener('error', function (e) { send('log', { lvl: 'error', msg: (e.message || 'Error') + (e.lineno ? ' (line ' + e.lineno + ')' : '') }); });
+  addEventListener('unhandledrejection', function (e) { send('log', { lvl: 'error', msg: 'Unhandled promise: ' + fmt(e.reason) }); });
+  document.addEventListener('securitypolicyviolation', function (e) { send('blocked', { uri: String(e.blockedURI || '').slice(0, 300) }); });
+
+  var queued = false;
+  // The width the page wants. Centred fixed-width content overflows to the left as well,
+  // where no scrollbar reaches, so the left edge counts too.
+  function need() {
+    var b = document.body, left = 0, right = Math.max(de.scrollWidth, b ? b.scrollWidth : 0);
+    if (b) [].slice.call(b.children, 0, 60).forEach(function (c) {
+      var r = c.getBoundingClientRect();
+      if (r.width) { left = Math.min(left, r.left + scrollX); right = Math.max(right, r.right + scrollX); }
+    });
+    return right - left;
+  }
+  function metrics() {
+    queued = false;
+    var b = document.body;
+    send('m', { need: need(), iw: innerWidth, ih: innerHeight, sh: Math.max(de.scrollHeight, b ? b.scrollHeight : 0), y: scrollY });
+  }
+  // Phone view always narrows the page. Auto narrows it only when it is too wide.
+  function fit() { if (cfg.reflow === 'always' || (cfg.reflow === 'auto' && need() > innerWidth + 8)) reflow(); }
+  function soon() { if (!queued) { queued = true; requestAnimationFrame(metrics); } }
+
+  function reflow() {
+    if (!document.body) return;
+    if (!document.getElementById('__ho_css')) {
+      var st = document.createElement('style');
+      st.id = '__ho_css'; st.textContent = cfg.css;
+      (document.head || de).appendChild(st);
+    }
+    for (var round = 0; round < 3; round++) {
+      var wide = [].slice.call(document.body.querySelectorAll('*'), 0, 6000).filter(function (n) {
+        var r = n.getBoundingClientRect();
+        return r.width > innerWidth + 1 || r.right > innerWidth + 1 || r.left < -1;
+      });
+      if (!wide.length) break;
+      wide.forEach(function (n) {
+        var cs = getComputedStyle(n);
+        if (cs.position === 'fixed') return;
+        if (cs.display.indexOf('flex') > -1 && cs.flexDirection.indexOf('row') === 0 && cs.overflowX === 'visible') n.style.setProperty('flex-wrap', 'wrap', 'important');
+        else if (cs.display.indexOf('grid') > -1) n.style.setProperty('grid-template-columns', 'minmax(0,1fr)', 'important');
+        n.style.setProperty('max-width', '100%', 'important');
+        n.style.setProperty('min-width', '0', 'important');
+        n.style.setProperty('box-sizing', 'border-box', 'important'); // padding must count inside the narrowed width
+      });
+    }
+  }
+
+  var marks = [], cur = -1, lastQ = '';
+  function find(q, step) {
+    if (q !== lastQ) {
+      marks.forEach(function (m) { var p = m.parentNode; if (p) { p.replaceChild(document.createTextNode(m.textContent), m); p.normalize(); } });
+      marks = []; cur = -1; lastQ = q; step = 1;
+      if (q && document.body) {
+        var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), nodes = [], n, low = q.toLowerCase();
+        while ((n = w.nextNode())) {
+          var tag = n.parentNode.nodeName;
+          if (tag !== 'SCRIPT' && tag !== 'STYLE' && tag !== 'NOSCRIPT' && n.nodeValue.toLowerCase().indexOf(low) > -1) nodes.push(n);
+        }
+        nodes.forEach(function (node) {
+          var i;
+          while (node && (i = node.nodeValue.toLowerCase().indexOf(low)) > -1 && marks.length < 500) {
+            var hit = node.splitText(i);
+            node = hit.splitText(q.length);
+            var m = document.createElement('mark');
+            m.style.cssText = 'background:#ffd54a;color:#000;border-radius:2px';
+            m.textContent = hit.nodeValue;
+            hit.parentNode.replaceChild(m, hit);
+            marks.push(m);
+          }
+        });
+      }
+    }
+    if (marks.length) {
+      if (cur > -1) marks[cur].style.background = '#ffd54a';
+      cur = (cur + (step || 1) + marks.length) % marks.length;
+      marks[cur].style.background = '#ff8a3d';
+      marks[cur].scrollIntoView({ block: 'center' });
+    }
+    send('found', { n: marks.length, i: cur + 1 });
+  }
+
+  addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.__ho !== cfg.down || e.source !== parent) return;
+    if (d.c === 'scroll') scrollTo(0, d.p * Math.max(0, de.scrollHeight - innerHeight));
+    if (d.c === 'top') scrollTo({ top: 0, behavior: 'smooth' });
+    if (d.c === 'print') print();
+    if (d.c === 'find') find(String(d.q || ''), d.step);
+    if (d.c === 'heading') { var h = document.querySelectorAll('h1,h2,h3')[d.i]; if (h) h.scrollIntoView({ block: 'start' }); }
+    if (d.c === 'outline') send('outline', { list: [].slice.call(document.querySelectorAll('h1,h2,h3'), 0, 300).map(function (x) { return { l: +x.tagName[1], t: (x.textContent || '').trim().slice(0, 100) }; }) });
+  });
+
+  // A tapped link never moves the frame: the app decides what to do with it.
+  addEventListener('click', function (e) {
+    var a = e.target && e.target.closest && e.target.closest('a[href]');
+    if (!a) return;
+    var raw = a.getAttribute('href');
+    if (!raw || raw.charAt(0) === '#' || /^javascript:/i.test(raw)) return;
+    e.preventDefault();
+    send('link', { href: raw.slice(0, 2000) });
+  }, true);
+
+  addEventListener('scroll', soon, { passive: true });
+  addEventListener('resize', soon);
+  function ready() {
+    fit();
+    metrics();
+    if (window.ResizeObserver && document.body) new ResizeObserver(soon).observe(document.body);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
+  addEventListener('load', function () { fit(); metrics(); setTimeout(function () { fit(); metrics(); }, 600); });
+}
+
+const cmd = (c, extra) => view && view.frame.contentWindow.postMessage(Object.assign({ __ho: view.down, c }, extra || {}), '*');
+
+function layout() {
+  if (!view || !view.frame) return;
+  const W = $('stage').clientWidth, H = $('stage').clientHeight;
+  if (!W) return;
+  const base = view.mode === 'desktop' ? Math.max(W, DESKTOP_WIDTH) : view.mode === 'auto' ? Math.max(W, view.autoW || 0) : W;
+  const inner = Math.round(base / view.zoom); // the width the file lays itself out in
+  const scale = W / inner;
+  view.scale = scale;
+  view.frame.style.width = inner + 'px';
+  view.frame.style.height = Math.ceil(H / scale) + 'px';
+  view.frame.style.transform = 'scale(' + scale + ')';
+  const names = { auto: 'Auto', phone: 'Phone', desktop: 'Desktop' };
+  $('vsub').textContent = names[view.mode] + ' · ' + Math.round(scale * 100) + '%' + (view.file.net ? ' · online' : '');
+  $('desk').classList.toggle('on', view.mode === 'desktop');
+  $('desk').setAttribute('aria-pressed', view.mode === 'desktop');
+}
+
+function paint() {
+  const f = view.file;
+  Object.assign(view, { up: rnd(), down: rnd(), autoW: 0, tries: 0, logs: [], blocked: new Set(), m: null, found: null, restored: false });
+  const cfg = { up: view.up, down: view.down, reflow: { phone: 'always', auto: 'auto' }[view.mode] || '', css: PHONE_CSS };
+  // "<" is escaped so no text in the settings can close the script tag early.
+  const helper = '<script>(' + HELPER + ')(' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ')<\/script>';
   const frame = document.createElement('iframe');
   // No allow-same-origin: the file gets its own empty origin, so it cannot reach
-  // this app's storage, saved files or Drop link.
+  // this app's storage, the other saved files or the Drop link.
   frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
   frame.title = 'Opened file';
-  frame.srcdoc = html;
-  if (guard) {
+  frame.srcdoc = inject(f.html, (f.net ? '' : CSP_META) + helper);
+  if (!f.net) {
     let loads = 0;
     // A second load means the file moved the frame to another address.
-    frame.addEventListener('load', () => { if (++loads > 1) show(LEFT_PAGE, false); });
+    frame.addEventListener('load', () => { if (++loads > 1 && view && view.frame === frame) { frame.srcdoc = LEFT_PAGE; loads = -9; } });
   }
+  view.frame = frame;
   $('stage').replaceChildren(frame);
+  $('stage').style.filter = f.inv ? 'invert(1) hue-rotate(180deg)' : '';
+  $('vname').textContent = label(f);
+  $('prog').firstElementChild.style.width = '0';
+  $('banner').hidden = true;
+  $('findbar').hidden = true;
+  $('more').classList.remove('alert');
+  layout();
 }
 
-function paint() { show(open.net ? open.html : withPolicy(open.html), !open.net); }
-
 function openFile(f) {
-  open = f;
-  f.fresh = false;
-  f.used = Date.now();
-  store('readwrite', (s) => s.put(f));
-  $('vname').textContent = f.title || f.name;
-  $('net').checked = f.net;
+  const first = !view;
+  f.fresh = false; f.used = Date.now();
+  put(f);
+  view = { file: f, mode: f.mode || set.mode, zoom: f.zoom || 1 };
   $('home').hidden = true;
   $('viewer').hidden = false;
-  history.pushState({ viewer: true }, '');
+  if (first) history.pushState({ viewer: true }, '');
+  localStorage.setItem('last', f.id);
   paint();
 }
 
 function closeFile() {
-  open = null;
+  put(view.file);
+  view = null;
+  closeSheet();
   $('stage').replaceChildren();
+  $('viewer').classList.remove('full');
+  $('unfull').hidden = true;
+  $('source').hidden = true;
   $('viewer').hidden = true;
   $('home').hidden = false;
+  localStorage.removeItem('last');
   render();
 }
 
-$('back').addEventListener('click', () => history.back());
-addEventListener('popstate', () => { if (open) closeFile(); });
-$('net').addEventListener('change', () => {
-  open.net = $('net').checked;
-  store('readwrite', (s) => s.put(open));
+function setMode(mode) {
+  view.mode = view.file.mode = mode;
+  put(view.file);
+  paint(); // Auto and Phone change the page itself, so it loads again
+}
+function setZoom(z) {
+  view.zoom = view.file.zoom = clamp(Math.round(z * 4) / 4, 0.5, 3);
+  put(view.file);
+  layout();
+}
+function setNet(on) {
+  view.file.net = on;
+  put(view.file);
   paint();
+}
+function setFull(on) {
+  $('viewer').classList.toggle('full', on);
+  $('unfull').hidden = !on;
+  closeSheet();
+}
+
+let saveTimer = 0;
+const onMsg = {
+  m(d) {
+    const m = { need: num(d.need), iw: num(d.iw), ih: num(d.ih), sh: num(d.sh), y: num(d.y) };
+    view.m = m;
+    // Auto: a page still wider than the screen after narrowing is laid out at its own width and scaled down.
+    if (view.mode === 'auto' && view.zoom === 1 && view.tries < 3 && m.need > m.iw + 8) {
+      view.tries++;
+      view.autoW = clamp(Math.ceil(m.need), 320, 1600);
+      layout();
+      return;
+    }
+    const room = Math.max(1, m.sh - m.ih);
+    if (!view.restored) {
+      view.restored = true;
+      const p = view.file.p, v = view;
+      // Positions reported before the page is put back where it was would overwrite the saved one.
+      if (p > 0.02) { view.hold = true; setTimeout(() => { if (view === v) { cmd('scroll', { p }); view.hold = false; } }, 350); }
+      return;
+    }
+    if (view.hold) return;
+    const p = clamp(m.y / room, 0, 1);
+    view.file.p = p;
+    $('prog').firstElementChild.style.width = (m.sh > m.ih + 4 ? p * 100 : 0) + '%';
+    clearTimeout(saveTimer);
+    const f = view.file;
+    saveTimer = setTimeout(() => put(f), 800);
+  },
+  log(d) {
+    const lvl = ['log', 'info', 'warn', 'error'].includes(d.lvl) ? d.lvl : 'log';
+    view.logs.push({ lvl, msg: String(d.msg).slice(0, 2000) });
+    if (view.logs.length > 300) view.logs.shift();
+    if (lvl === 'error') $('more').classList.add('alert');
+  },
+  blocked(d) {
+    let host = '';
+    try { host = new URL(String(d.uri)).hostname; } catch (e) { return; }
+    if (!host || view.blocked.has(host) || view.hideBanner) return;
+    view.blocked.add(host);
+    const list = [...view.blocked];
+    $('bannerText').textContent = 'Internet is off. Blocked: ' + list.slice(0, 2).join(', ') + (list.length > 2 ? ' and ' + (list.length - 2) + ' more' : '');
+    $('banner').hidden = false;
+  },
+  link(d) { linkTapped(String(d.href)); },
+  found(d) { view.found = { n: num(d.n), i: num(d.i) }; $('findCount').textContent = view.found.n ? view.found.i + '/' + view.found.n : '0'; },
+  outline(d) { outlineSheet(Array.isArray(d.list) ? d.list : []); },
+};
+addEventListener('message', (e) => {
+  const d = e.data;
+  if (!view || !view.frame || !d || d.__ho !== view.up || e.source !== view.frame.contentWindow) return;
+  if (Object.prototype.hasOwnProperty.call(onMsg, d.t)) onMsg[d.t](d);
 });
 
-/* ---------- Drop ---------- */
+function linkTapped(raw) {
+  // A link to another saved file opens that file.
+  const base = decodeURIComponent(raw.split(/[?#]/)[0].split('/').pop() || '');
+  const other = !/^[a-z][a-z0-9+.-]*:/i.test(raw) && files.find((f) => f.name === base);
+  if (other) return openFile(other);
+  let url;
+  try { url = new URL(raw); } catch (e) { return toast('That link points to a file that is not in your list'); }
+  if (!['http:', 'https:', 'mailto:', 'tel:'].includes(url.protocol)) return;
+  openSheet('Open link?',
+    el('p', { text: url.href.slice(0, 300), style: 'overflow-wrap:anywhere' }),
+    el('div', { class: 'acts' },
+      el('a', { class: 'pill go wide', href: url.href, target: '_blank', rel: 'noopener noreferrer', text: 'Open in browser', onclick: () => setTimeout(closeSheet, 100) }),
+      act('Copy link', async () => { await navigator.clipboard.writeText(url.href); closeSheet(); toast('Link copied'); }, 'wide')));
+}
+
+function outlineSheet(list) {
+  const rows = list.map((h, i) => el('button', { class: 'l' + clamp(num(h.l), 1, 3), text: String(h.t || 'Untitled'), onclick: () => { closeSheet(); cmd('heading', { i }); } }));
+  openSheet('Outline', rows.length ? el('div', { class: 'outline' }, ...rows) : el('p', { text: 'This page has no headings.' }));
+}
+
+function consoleSheet() {
+  const rows = view.logs.map((l) => el('div', { class: l.lvl, text: l.msg }));
+  $('more').classList.remove('alert');
+  openSheet('Console', rows.length ? el('div', { class: 'logs' }, ...rows) : el('p', { text: 'The page has logged nothing.' }),
+    el('div', { class: 'acts' }, act('Clear', () => { view.logs = []; consoleSheet(); }, 'wide')));
+}
+
+function showFind() {
+  closeSheet();
+  $('findbar').hidden = false;
+  $('findQ').value = '';
+  $('findCount').textContent = '0';
+  $('findQ').focus();
+}
+function endFind() { cmd('find', { q: '' }); $('findbar').hidden = true; }
+
+function showSource() {
+  closeSheet();
+  const f = view.file, lines = f.html.split('\n');
+  $('srcSub').textContent = lines.length + ' lines · ' + kb(f.size);
+  $('srcMode').textContent = 'Edit';
+  $('srcBody').replaceChildren(el('ol', { id: 'srcLines' }, ...lines.slice(0, 4000).map((t) => el('li', { text: t || ' ' }))));
+  $('source').hidden = false;
+}
+function sourceMode() {
+  const f = view.file, box = $('srcEdit');
+  if (!box) {
+    const area = el('textarea', { id: 'srcEdit', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Source' });
+    area.value = f.html;
+    $('srcBody').replaceChildren(area);
+    $('srcMode').textContent = 'Save';
+    return;
+  }
+  f.html = box.value;
+  f.size = new Blob([f.html]).size;
+  if (!f.named) f.title = titleOf(f.html);
+  put(f);
+  $('source').hidden = true;
+  paint();
+  toast('Saved');
+}
+
+function viewMenu() {
+  const f = view.file;
+  const pct = el('span', { id: 'zoomPct', text: Math.round(view.zoom * 100) + '%', style: 'text-align:center;font:14px var(--mono)' });
+  const zoom = (z) => { setZoom(z); pct.textContent = Math.round(view.zoom * 100) + '%'; };
+  const logs = view.logs.length;
+  openSheet(label(f),
+    el('div', { class: 'lab', text: 'View' }),
+    seg([['auto', 'Auto'], ['phone', 'Phone'], ['desktop', 'Desktop']], view.mode, setMode),
+    el('div', { class: 'line' }, act('−', () => zoom(view.zoom - 0.25)), pct, act('+', () => zoom(view.zoom + 0.25)), act('Reset', () => zoom(1))),
+    toggle('Internet for this file', f.net, setNet),
+    toggle('Invert colours', !!f.inv, (v) => { f.inv = v; put(f); $('stage').style.filter = v ? 'invert(1) hue-rotate(180deg)' : ''; }),
+    el('div', { class: 'acts' },
+      act('Find in page', showFind),
+      act('Outline', () => cmd('outline')),
+      act('Full screen', () => setFull(true)),
+      act('Reload', () => { closeSheet(); paint(); }),
+      act('Source', showSource),
+      act(logs ? 'Console (' + logs + ')' : 'Console', consoleSheet),
+      act('Share file', () => share(f)),
+      act('Save as PDF', () => { closeSheet(); cmd('print'); toast('In the print sheet, tap Share to save a PDF'); }),
+      act('Copy text', async () => { await navigator.clipboard.writeText(stats(f).text); closeSheet(); toast('Text copied'); }),
+      act('Info', () => infoSheet(f)),
+      localStorage.getItem('drop') ? act('Send to Mac', () => sendToMac(f), 'wide') : null));
+}
+
+/* ================= Drop ================= */
+let dropState = 'none', dropNote = '', syncing = false;
+function paintDrop() {
+  $('drop').className = 'drop ' + dropState;
+  $('dropName').textContent = dropState === 'none' ? 'Drop from Mac' : dropState === 'ok' ? 'Drop connected' : 'Drop: Mac not reachable';
+  $('dropNote').textContent = dropState === 'none' ? 'Connect' : dropNote;
+}
 async function get(url, ms) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), ms);
@@ -318,22 +1042,21 @@ async function get(url, ms) {
     return res;
   } finally { clearTimeout(timer); }
 }
-
-let syncing = false;
 async function syncDrop() {
   const base = localStorage.getItem('drop');
-  if (!base) { dropState = 'none'; return render(); }
+  if (!base) { dropState = 'none'; return paintDrop(); }
   if (syncing) return;
   syncing = true;
+  let added = 0;
   try {
     const items = await (await get(base + 'items', 4000)).json();
     const skip = JSON.parse(localStorage.getItem('dropSkip') || '[]');
-    const pages = items.filter((it) => it.kind === 'file' && IS_PAGE.test(it.name));
-    let added = 0;
+    const pages = items.filter((it) => it.kind === 'file' && DROP_TYPES.test(it.name));
     for (const it of pages) {
       const key = it.name + '|' + it.size;
       if (skip.includes(key) || files.some((f) => f.dropKey === key)) continue;
-      await save(it.name, await (await get(base + 'f/' + it.i, 30000)).text(), key);
+      const text = await (await get(base + 'f/' + it.i, 30000)).text();
+      await save(it.name, toHtml(it.name, text), { src: 'drop', dropKey: key });
       added++;
     }
     dropState = 'ok';
@@ -343,9 +1066,8 @@ async function syncDrop() {
     dropNote = 'Retry';
   }
   syncing = false;
-  if (!open) render();
+  if (added && !view) render(); else paintDrop();
 }
-
 function parseDrop(text) {
   try {
     const u = new URL(text.trim());
@@ -353,41 +1075,74 @@ function parseDrop(text) {
     return u.protocol === 'https:' && key ? u.origin + '/' + key + '/' : null;
   } catch (e) { return null; }
 }
+function dropSheet() {
+  const box = el('input', { class: 'field', id: 'dropUrl', type: 'url', inputmode: 'url', value: localStorage.getItem('drop') || '', placeholder: 'https://192.168.x.x:40078/key/', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Paired Drop link', style: 'font:13px var(--mono)' });
+  const err = el('p', { class: 'err' });
+  openSheet('Drop from Mac',
+    el('p', { text: 'Paste the link of your paired Drop page. Pages shared from the Mac then appear here by themselves, on the same wifi.' }),
+    box, err,
+    el('div', { class: 'acts' },
+      act('Paste', async () => {
+        try { box.value = await navigator.clipboard.readText(); }
+        catch (e) { err.textContent = 'Could not read the clipboard. Paste into the box.'; }
+      }),
+      act('Connect', () => {
+        const base = parseDrop(box.value);
+        if (!base) { err.textContent = 'That is not a Drop link. It starts with https and ends with a key.'; return; }
+        localStorage.setItem('drop', base);
+        closeSheet();
+        dropState = 'ok'; dropNote = 'Checking';
+        paintDrop(); syncDrop();
+      }, 'go'),
+      localStorage.getItem('drop') ? act('Disconnect', () => { localStorage.removeItem('drop'); closeSheet(); syncDrop(); }, 'bad wide') : null));
+}
 
+/* ================= wiring ================= */
+$('gear').innerHTML = ICON.gear; $('back').innerHTML = ICON.back; $('more').innerHTML = ICON.more;
+$('qIcon').innerHTML = ICON.search; $('sheetClose').innerHTML = ICON.close; $('unfull').innerHTML = ICON.full;
+
+$('add').addEventListener('click', addSheet);
+$('gear').addEventListener('click', settingsSheet);
+$('sheetClose').addEventListener('click', closeSheet);
+$('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) closeSheet(); }); // a tap on the dimmed area
+let typing = 0;
+$('q').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(render, 150); });
+$('sort').addEventListener('change', () => { set.sort = $('sort').value; saveSet(); render(); });
 $('drop').addEventListener('click', () => {
-  if (dropState === 'off') { dropNote = 'Checking'; render(); return syncDrop(); }
-  $('dropUrl').value = localStorage.getItem('drop') || '';
-  $('dlgOff').hidden = !localStorage.getItem('drop');
-  $('dlgErr').textContent = '';
-  $('dlg').showModal();
+  if (dropState === 'off') { dropNote = 'Checking'; paintDrop(); return syncDrop(); }
+  dropSheet();
 });
-$('dlgPaste').addEventListener('click', async () => {
-  try { $('dropUrl').value = await navigator.clipboard.readText(); }
-  catch (e) { $('dlgErr').textContent = 'Could not read the clipboard. Paste into the box.'; }
-});
-$('dlgSave').addEventListener('click', () => {
-  const base = parseDrop($('dropUrl').value);
-  if (!base) { $('dlgErr').textContent = 'That is not a Drop link. It starts with https and ends with a key.'; return; }
-  localStorage.setItem('drop', base);
-  $('dlg').close();
-  dropNote = 'Checking';
-  dropState = 'ok';
-  render();
-  syncDrop();
-});
-$('dlgOff').addEventListener('click', () => { localStorage.removeItem('drop'); $('dlg').close(); syncDrop(); });
-$('dlgClose').addEventListener('click', () => $('dlg').close());
 
-/* ---------- start ---------- */
+$('back').addEventListener('click', () => history.back());
+addEventListener('popstate', () => { if (view) closeFile(); });
+$('ttl').addEventListener('click', () => cmd('top'));
+$('desk').addEventListener('click', () => setMode(view.mode === 'desktop' ? 'auto' : 'desktop'));
+$('more').addEventListener('click', viewMenu);
+$('unfull').addEventListener('click', () => setFull(false));
+$('bannerAllow').addEventListener('click', () => setNet(true));
+$('bannerHide').addEventListener('click', () => { view.hideBanner = true; $('banner').hidden = true; });
+let finding = 0;
+$('findQ').addEventListener('input', () => { clearTimeout(finding); finding = setTimeout(() => cmd('find', { q: $('findQ').value, step: 1 }), 200); });
+$('findQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') cmd('find', { q: $('findQ').value, step: 1 }); });
+$('findNext').addEventListener('click', () => cmd('find', { q: $('findQ').value, step: 1 }));
+$('findPrev').addEventListener('click', () => cmd('find', { q: $('findQ').value, step: -1 }));
+$('findDone').addEventListener('click', endFind);
+$('srcDone').addEventListener('click', () => { $('source').hidden = true; });
+$('srcMode').addEventListener('click', sourceMode);
+$('srcCopy').addEventListener('click', async () => { await navigator.clipboard.writeText(($('srcEdit') || {}).value || view.file.html); toast('Source copied'); });
+new ResizeObserver(layout).observe($('stage'));
+
 (async () => {
   files = await store('readonly', (s) => s.getAll());
   render();
   syncDrop();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  const last = set.reopen && files.find((f) => f.id === +localStorage.getItem('last'));
+  if (last) openFile(last);
 })();
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !open) syncDrop(); });
-setInterval(() => { if (!document.hidden && !open && localStorage.getItem('drop')) syncDrop(); }, 5000);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !view) syncDrop(); });
+setInterval(() => { if (!document.hidden && !view && localStorage.getItem('drop')) syncDrop(); }, 5000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>

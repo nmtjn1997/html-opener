@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wide desktop page</title>
+<style>
+  body { margin: 0; display: flex; justify-content: center; font: 16px sans-serif; background: #10131a; color: #e8e8e8; }
+  .wrap { width: 760px; flex: none; padding: 24px; }
+  .row { display: flex; gap: 12px; }
+  .box { width: 240px; flex: none; padding: 16px; background: #1c2230; border-radius: 8px; }
+  p { margin: 0 0 900px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="top">Orders pipeline</h1>
+  <div class="row"><div class="box">implement</div><div class="box">review</div><div class="box">raise-pr</div></div>
+  <h2>What each agent does</h2>
+  <p>The pipeline agent reads the ticket. A second pipeline run happens on failure.</p>
+  <h2>Flow two</h2>
+  <p>Alert rules go through a shorter pipeline.</p>
+  <h3>Notes</h3>
+  <a id="ext" href="https://example.com/docs">External docs</a>
+  <a id="rel" href="notes.md">Notes file</a>
+  <img src="https://cdn.example.com/logo.png" alt="">
+</div>
+<script>
+  console.log('page ready', { stages: 3 });
+  console.error('sample failure');
+</script>
+</body>
+</html>

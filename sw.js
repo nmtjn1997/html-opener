@@ -1,4 +1,4 @@
-const CACHE = 'html-opener-v2';
+const CACHE = 'html-opener-v3';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

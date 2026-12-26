@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Print probe</title></head>
+<body>
+<h1>Print probe</h1>
+<script>
+  // Stands in for the system print sheet, so a test can see that the request arrived.
+  window.print = function () { console.log('PRINT CALLED'); };
+</script>
+</body>
+</html>
