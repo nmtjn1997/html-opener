@@ -71,6 +71,7 @@
   .card .open { display: block; width: 100%; text-align: left; }
   .card .open:active { background: var(--raise); }
   .thumb { display: block; position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: #fff; border-bottom: 1px solid var(--line); }
+  .thumb.plain { display: grid; place-items: center; background: var(--raise); color: var(--accent); font: 600 18px var(--mono); }
   .thumb iframe { position: absolute; top: 0; left: 0; width: 800px; height: 600px; border: 0; transform-origin: 0 0; pointer-events: none; }
   .txt { display: grid; gap: 2px; padding: 10px 44px 12px 12px; min-width: 0; }
   .txt b, .txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -99,7 +100,7 @@
   .bar .pill { min-height: 34px; padding: 0 12px; font-size: 13px; border-radius: 17px; }
   .icon.alert::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
   #prog { height: 2px; background: var(--line); flex: none; }
-  #prog i { display: block; height: 100%; width: 0; background: var(--accent); }
+  #prog i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: 0 0; }
   .strip { display: flex; align-items: center; gap: 8px; padding: 8px var(--side); background: var(--card); border-bottom: 1px solid var(--line); font-size: 13px; flex: none; }
   .strip span { flex: 1; min-width: 0; }
   .strip .pill { min-height: 32px; padding: 0 12px; font-size: 13px; background: var(--raise); }
@@ -161,7 +162,11 @@
 
   #toast { position: absolute; left: 50%; bottom: calc(var(--bottom) + 18px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); padding: 10px 10px 10px 16px; border-radius: 16px; background: #f3efe6; color: #121211; font-size: 14px; font-weight: 550; z-index: 50; box-shadow: 0 8px 30px rgb(0 0 0 / 0.5); }
   #toast button { min-height: 32px; padding: 0 12px; border-radius: 10px; background: #121211; color: #f3efe6; font-weight: 650; }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+  @keyframes slide { from { transform: translateX(18px); opacity: 0; } }
+  dialog#sheet[open] { animation: rise 0.18s ease-out; }
+  #viewer:not([hidden]), #source:not([hidden]) { animation: slide 0.16s ease-out; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
@@ -253,6 +258,7 @@ const DOC_CSS = 'body{font:16px/1.55 -apple-system,system-ui,sans-serif;margin:0
   'table{border-collapse:collapse;font-size:14px}th,td{border:1px solid #d6d2c8;padding:6px 10px;text-align:left}th{background:#f4f1ea}' +
   '.art{display:grid;place-items:center;min-height:90vh}.art svg{max-width:100%;height:auto}a{color:#0b6e4f}';
 const DESKTOP_WIDTH = 1024;
+const PREVIEW_LIMIT = 400 * 1024;
 const DROP_TYPES = /\.(x?html?|svg|md|markdown)$/i;
 const PICK_TYPES = '.html,.htm,.xhtml,.svg,.md,.markdown,.txt,.json,.csv,.log,text/html,text/plain,text/markdown,text/csv,application/json,image/svg+xml';
 const SVG = (d) => '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
@@ -439,37 +445,79 @@ function shown() {
 }
 
 // A still picture of the page: scripts off, network off, scaled into the card.
+// Previews are built one at a time, so a list of them never blocks a tap or a scroll.
+const waiting = [];
+let building = false;
+function buildNext() {
+  const box = waiting.shift();
+  if (!box) { building = false; return; }
+  building = true;
+  const f = files.find((x) => x.id === +box.dataset.id);
+  if (f && box.isConnected && !box.firstChild && !view) {
+    const frame = el('iframe', { sandbox: '', tabindex: '-1', 'aria-hidden': 'true', title: '' });
+    frame.style.transform = 'scale(' + box.clientWidth / 800 + ')';
+    frame.srcdoc = inject(f.html, CSP_META + '<style>html{overflow:hidden!important}</style>');
+    box.append(frame);
+  } else if (view && box.isConnected) waiting.push(box); // a file is open: the list can wait
+  setTimeout(buildNext, view ? 600 : 90);
+}
 const thumbs = new IntersectionObserver((seen) => {
   for (const s of seen) {
-    if (!s.isIntersecting || s.target.firstChild) continue;
-    const f = files.find((x) => x.id === +s.target.dataset.id);
-    if (!f) continue;
-    const frame = el('iframe', { sandbox: '', tabindex: '-1', 'aria-hidden': 'true', title: '' });
-    frame.style.transform = 'scale(' + s.target.clientWidth / 800 + ')';
-    frame.srcdoc = inject(f.html, CSP_META + '<style>html{overflow:hidden!important}</style>');
-    s.target.append(frame);
+    if (!s.isIntersecting || s.target.firstChild || waiting.includes(s.target)) continue;
+    waiting.push(s.target);
   }
+  if (!building) buildNext();
 }, { rootMargin: '200px' });
 
+const byId = (id) => files.find((f) => f.id === id);
+function marksOf(f) {
+  return [f.pin ? el('span', { class: 'pinned', text: 'Pinned' }) : null, f.fresh ? el('span', { class: 'new', text: 'New' }) : null].filter(Boolean);
+}
+// Handlers look the file up by id, because a re-import replaces the record object.
 function card(f) {
-  const open = el('button', { class: 'open', 'aria-label': 'Open ' + label(f), onclick: () => openFile(f) });
-  const marks = el('span', { class: 'marks' }, f.pin ? el('span', { class: 'pinned', text: 'Pinned' }) : null, f.fresh ? el('span', { class: 'new', text: 'New' }) : null);
-  const txt = el('span', { class: 'txt' }, el('b', { text: label(f) }), el('small', { text: [when(f.used), kb(f.size)].join(' · ') }));
+  const id = f.id;
+  const open = el('button', { class: 'open', onclick: () => openFile(byId(id)) });
+  const txt = el('span', { class: 'txt' }, el('b'), el('small'));
+  const marks = el('span', { class: 'marks' });
+  const dots = el('button', { class: 'dots', icon: 'more', onclick: () => fileMenu(byId(id)) });
   if (set.layout === 'grid') {
-    const t = el('span', { class: 'thumb', 'data-id': f.id });
-    thumbs.observe(t);
+    // A very large page costs too much to draw twice: it shows a plain tile.
+    const t = f.size > PREVIEW_LIMIT ? el('span', { class: 'thumb plain', text: '</>' }) : el('span', { class: 'thumb', 'data-id': id });
+    if (f.size <= PREVIEW_LIMIT) thumbs.observe(t);
     open.append(t, txt);
-    return el('div', { class: 'card' }, open, marks, el('button', { class: 'dots', icon: 'more', 'aria-label': 'More for ' + label(f), onclick: () => fileMenu(f) }));
+    return el('div', { class: 'card' }, open, marks, dots);
   }
   open.append(el('span', { class: 'tag', text: '</>' }), txt, marks);
-  return el('div', { class: 'card' }, open, el('button', { class: 'dots', icon: 'more', 'aria-label': 'More for ' + label(f), onclick: () => fileMenu(f) }));
+  return el('div', { class: 'card' }, open, dots);
+}
+function fill(node, f) {
+  node.querySelector('.txt b').textContent = label(f);
+  node.querySelector('.txt small').textContent = [when(f.used), kb(f.size)].join(' · ');
+  node.querySelector('.marks').replaceChildren(...marksOf(f));
+  node.querySelector('.open').setAttribute('aria-label', 'Open ' + label(f));
+  node.querySelector('.dots').setAttribute('aria-label', 'More for ' + label(f));
 }
 
+// A card is built once and then only relabelled, reordered with CSS and hidden by search.
+// Rebuilding or moving it in the page would make the browser draw its preview again.
+const cards = new Map(); // file id -> { node, look }
 function render() {
-  const list = shown();
-  thumbs.disconnect();
-  $('list').className = set.layout === 'grid' ? 'grid' : 'rows';
-  $('list').replaceChildren(...list.map(card));
+  const list = shown(), box = $('list');
+  box.className = set.layout === 'grid' ? 'grid' : 'rows';
+  for (const [id, c] of cards) if (!byId(id)) { c.node.remove(); cards.delete(id); }
+  for (const c of cards.values()) c.node.hidden = true;
+  list.forEach((f, i) => {
+    let c = cards.get(f.id);
+    if (!c || c.layout !== set.layout || c.html !== f.html) {
+      const node = card(f);
+      if (c) c.node.replaceWith(node); else box.append(node);
+      c = { node, layout: set.layout, html: f.html };
+      cards.set(f.id, c);
+    }
+    fill(c.node, f);
+    c.node.style.order = i;
+    c.node.hidden = false;
+  });
   $('empty').hidden = files.length > 0;
   $('none').hidden = !(files.length && !list.length);
   $('sort').value = set.sort;
@@ -714,11 +762,18 @@ function HELPER(cfg) {
         return r.width > innerWidth + 1 || r.right > innerWidth + 1 || r.left < -1;
       });
       if (!wide.length) break;
-      wide.forEach(function (n) {
+      // Every style is read before any is changed, so the page is laid out once per round.
+      var plan = wide.map(function (n) {
         var cs = getComputedStyle(n);
-        if (cs.position === 'fixed') return;
-        if (cs.display.indexOf('flex') > -1 && cs.flexDirection.indexOf('row') === 0 && cs.overflowX === 'visible') n.style.setProperty('flex-wrap', 'wrap', 'important');
-        else if (cs.display.indexOf('grid') > -1) n.style.setProperty('grid-template-columns', 'minmax(0,1fr)', 'important');
+        return { n: n, skip: cs.position === 'fixed',
+          wrap: cs.display.indexOf('flex') > -1 && cs.flexDirection.indexOf('row') === 0 && cs.overflowX === 'visible',
+          grid: cs.display.indexOf('grid') > -1 };
+      });
+      plan.forEach(function (x) {
+        var n = x.n;
+        if (x.skip) return;
+        if (x.wrap) n.style.setProperty('flex-wrap', 'wrap', 'important');
+        else if (x.grid) n.style.setProperty('grid-template-columns', 'minmax(0,1fr)', 'important');
         n.style.setProperty('max-width', '100%', 'important');
         n.style.setProperty('min-width', '0', 'important');
         n.style.setProperty('box-sizing', 'border-box', 'important'); // padding must count inside the narrowed width
@@ -781,7 +836,13 @@ function HELPER(cfg) {
     send('link', { href: raw.slice(0, 2000) });
   }, true);
 
-  addEventListener('scroll', soon, { passive: true });
+  var lastY = 0;
+  addEventListener('scroll', function () {
+    var now = Date.now();
+    if (now - lastY < 100) return;
+    lastY = now;
+    send('y', { y: scrollY, sh: de.scrollHeight, ih: innerHeight });
+  }, { passive: true });
   addEventListener('resize', soon);
   function ready() {
     fit();
@@ -789,7 +850,7 @@ function HELPER(cfg) {
     if (window.ResizeObserver && document.body) new ResizeObserver(soon).observe(document.body);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
-  addEventListener('load', function () { fit(); metrics(); setTimeout(function () { fit(); metrics(); }, 600); });
+  addEventListener('load', function () { fit(); metrics(); setTimeout(metrics, 600); });
 }
 
 const cmd = (c, extra) => view && view.frame.contentWindow.postMessage(Object.assign({ __ho: view.down, c }, extra || {}), '*');
@@ -804,7 +865,7 @@ function layout() {
   view.scale = scale;
   view.frame.style.width = inner + 'px';
   view.frame.style.height = Math.ceil(H / scale) + 'px';
-  view.frame.style.transform = 'scale(' + scale + ')';
+  view.frame.style.transform = scale === 1 ? '' : 'scale(' + scale + ')';
   const names = { auto: 'Auto', phone: 'Phone', desktop: 'Desktop' };
   $('vsub').textContent = names[view.mode] + ' · ' + Math.round(scale * 100) + '%' + (view.file.net ? ' · online' : '');
   $('desk').classList.toggle('on', view.mode === 'desktop');
@@ -832,7 +893,7 @@ function paint() {
   $('stage').replaceChildren(frame);
   $('stage').style.filter = f.inv ? 'invert(1) hue-rotate(180deg)' : '';
   $('vname').textContent = label(f);
-  $('prog').firstElementChild.style.width = '0';
+  $('prog').firstElementChild.style.transform = 'scaleX(0)';
   $('banner').hidden = true;
   $('findbar').hidden = true;
   $('more').classList.remove('alert');
@@ -852,7 +913,7 @@ function openFile(f) {
 }
 
 function closeFile() {
-  put(view.file);
+  put(view.file); // also stores the reading position
   view = null;
   closeSheet();
   $('stage').replaceChildren();
@@ -886,7 +947,12 @@ function setFull(on) {
   closeSheet();
 }
 
-let saveTimer = 0;
+// The position is kept in memory while reading and written once, when the file is closed.
+function progress(m) {
+  const p = clamp(m.y / Math.max(1, m.sh - m.ih), 0, 1);
+  view.file.p = p;
+  $('prog').firstElementChild.style.transform = 'scaleX(' + (m.sh > m.ih + 4 ? p : 0) + ')';
+}
 const onMsg = {
   m(d) {
     const m = { need: num(d.need), iw: num(d.iw), ih: num(d.ih), sh: num(d.sh), y: num(d.y) };
@@ -898,7 +964,6 @@ const onMsg = {
       layout();
       return;
     }
-    const room = Math.max(1, m.sh - m.ih);
     if (!view.restored) {
       view.restored = true;
       const p = view.file.p, v = view;
@@ -907,13 +972,9 @@ const onMsg = {
       return;
     }
     if (view.hold) return;
-    const p = clamp(m.y / room, 0, 1);
-    view.file.p = p;
-    $('prog').firstElementChild.style.width = (m.sh > m.ih + 4 ? p * 100 : 0) + '%';
-    clearTimeout(saveTimer);
-    const f = view.file;
-    saveTimer = setTimeout(() => put(f), 800);
+    progress(m);
   },
+  y(d) { if (view.m && !view.hold) { Object.assign(view.m, { y: num(d.y), sh: num(d.sh), ih: num(d.ih) }); progress(view.m); } },
   log(d) {
     const lvl = ['log', 'info', 'warn', 'error'].includes(d.lvl) ? d.lvl : 'log';
     view.logs.push({ lvl, msg: String(d.msg).slice(0, 2000) });
@@ -1140,8 +1201,15 @@ new ResizeObserver(layout).observe($('stage'));
   const last = set.reopen && files.find((f) => f.id === +localStorage.getItem('last'));
   if (last) openFile(last);
 })();
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !view) syncDrop(); });
-setInterval(() => { if (!document.hidden && !view && localStorage.getItem('drop')) syncDrop(); }, 5000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (view) put(view.file); } // the app may be closed from here without warning
+  else if (!view) syncDrop();
+});
+let dropTick = 0;
+setInterval(() => {
+  if (document.hidden || view || !localStorage.getItem('drop')) return;
+  if (dropState !== 'off' || ++dropTick % 6 === 0) syncDrop();
+}, 5000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>

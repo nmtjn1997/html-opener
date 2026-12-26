@@ -1,4 +1,4 @@
-const CACHE = 'html-opener-v3';
+const CACHE = 'html-opener-v4';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -14,20 +14,20 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Network first, so a new version shows on the next launch; the cached copy answers
-// when the network fails or takes over 3 seconds, so the app still opens offline.
+// The saved copy answers at once, so the app opens without waiting for the network.
+// A fresh copy is fetched behind it and is what the next launch gets.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const hit = await cache.match(e.request, { ignoreSearch: true });
-      const fresh = fetch(e.request).then((res) => {
+      const fresh = fetch(e.request, { cache: 'no-cache' }).then((res) => {
         if (res.ok) cache.put(e.request, res.clone());
         return res;
       });
       if (!hit) return fresh;
-      const late = new Promise((done) => setTimeout(() => done(hit), 3000));
-      return Promise.race([fresh.catch(() => hit), late]);
+      e.waitUntil(fresh.catch(() => {}));
+      return hit;
     })
   );
 });
