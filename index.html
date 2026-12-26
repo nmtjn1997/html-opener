@@ -187,17 +187,57 @@
   a.pill { text-decoration: none; }
 
   #toast { position: absolute; left: 50%; bottom: calc(var(--bottom) + 18px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); padding: 10px 10px 10px 16px; border-radius: 16px; background: #f3efe6; color: #121211; font-size: 14px; font-weight: 550; z-index: 50; box-shadow: 0 8px 30px rgb(0 0 0 / 0.5); }
-  #toast { overflow: hidden; }
-  #toastSecs, #toastBar { display: none; }
-  #toast.busy { left: 16px; right: 16px; transform: none; max-width: none; padding-bottom: 14px; }
-  #toast.busy #toastText { flex: 1; }
-  #toast.busy::before { content: ''; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid rgb(18 18 17 / 0.2); border-top-color: #121211; animation: turn 0.8s linear infinite; }
-  #toast.busy #toastSecs { display: block; font: 12px var(--mono); opacity: 0.6; }
-  #toast.busy #toastBar { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #1f9d6c; transform-origin: left; transform: scaleX(0); transition: transform 0.4s; }
   #toast button { min-height: 32px; padding: 0 12px; border-radius: 10px; background: #121211; color: #f3efe6; font-weight: 650; }
   @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
   @keyframes slide { from { transform: translateX(18px); opacity: 0; } }
-  dialog#sheet[open] { animation: rise 0.18s ease-out; }
+  dialog#sheet[open] { animation: rise 0.34s cubic-bezier(0.2, 1.25, 0.4, 1); }
+
+  /* Look: one gradient for the main action, soft springs on press, round shapes. */
+  :root { --accent2: #7cc7ff; --grad: linear-gradient(135deg, var(--accent), var(--accent2)); --spring: cubic-bezier(0.3, 1.7, 0.5, 1); }
+  .pill, .icon, .card, .tile, .chip, .seg button { transition: transform 0.22s var(--spring), background 0.15s; }
+  .pill.go, .acts .pill.go, .strip .pill.go { background: var(--grad); font-weight: 700; }
+  .card { border-radius: 20px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05); }
+  .card:active { transform: scale(0.97); }
+  .chip.on { background: var(--grad); color: var(--on-accent); }
+  .new { background: var(--grad); }
+  #prog i, .pbar i, .meter i { background: var(--grad); }
+  dialog#sheet { border-radius: 28px 28px 0 0; box-shadow: 0 -1px 0 rgb(255 255 255 / 0.07); }
+  dialog#sheet::backdrop { background: rgb(0 0 0 / 0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .sh { padding-top: 22px; }
+  .sh::before { content: ''; position: absolute; top: 8px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line); }
+  .sh h2 { font-size: 20px; font-weight: 740; letter-spacing: -0.01em; }
+  .acts .pill { border-radius: 16px; }
+  .seg { border-radius: 16px; } .seg button { border-radius: 12px; }
+  #toast { border-radius: 18px; animation: rise 0.3s var(--spring); }
+
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .tile { display: grid; justify-items: center; align-content: start; gap: 5px; padding: 14px 6px 12px; border-radius: 20px; background: var(--raise); text-align: center; min-width: 0; }
+  .tile:active { transform: scale(0.93); }
+  .tile i { width: 44px; height: 44px; border-radius: 15px; display: grid; place-items: center; background: var(--soft); color: var(--accent); margin-bottom: 2px; }
+  .tile b { font-size: 13px; font-weight: 650; }
+  .tile small { font-size: 11px; line-height: 1.25; color: var(--muted); }
+  .tile.hero { grid-template-columns: auto 1fr auto; justify-items: start; align-items: center; gap: 2px 12px; padding: 14px 16px; text-align: left; background: var(--grad); color: var(--on-accent); width: 100%; }
+  .tile.hero i { grid-row: 1 / 3; margin: 0; background: rgb(0 0 0 / 0.16); color: inherit; }
+  .tile.hero b { font-size: 17px; font-weight: 760; align-self: end; }
+  .tile.hero small { grid-column: 2; color: inherit; opacity: 0.75; font-size: 12px; align-self: start; }
+  .tile.hero::after { content: '\203A'; grid-row: 1 / 3; grid-column: 3; font-size: 26px; font-weight: 300; }
+
+  .job { display: grid; gap: 12px; }
+  .stat { display: flex; align-items: center; gap: 10px; font-weight: 620; }
+  .stat small { margin-left: auto; font: 12px var(--mono); color: var(--muted); }
+  .spin { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--accent); animation: turn 0.8s linear infinite; }
+  .track { height: 8px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+  .track i { display: block; height: 100%; background: var(--grad); transform-origin: left; transform: scaleX(0); transition: transform 0.35s; }
+  .thumbs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 1px; }
+  .thumbs:empty { display: none; }
+  .thumbs::-webkit-scrollbar { display: none; }
+  .thumbs { align-items: flex-start; min-height: 134px; }
+  .thumbs img, .thumbs .ph { flex: none; width: 93px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); }
+  .thumbs img { height: auto; max-height: 132px; background: #fff; animation: pop 0.34s var(--spring); object-fit: cover; object-position: top; }
+  #sheetClose { outline: none; }
+  .thumbs .ph { aspect-ratio: 0.707; background: linear-gradient(100deg, var(--raise) 40%, var(--line) 50%, var(--raise) 60%) 0 0 / 200% 100%; animation: shim 1.1s linear infinite; }
+  @keyframes pop { from { transform: scale(0.6); opacity: 0; } }
+  @keyframes shim { to { background-position: -200% 0; } }
   #viewer:not([hidden]), #source:not([hidden]) { animation: slide 0.16s ease-out; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
@@ -243,6 +283,7 @@
     <button id="back" class="icon clear" aria-label="Back to files"></button>
     <button id="ttl" class="ttl" aria-label="Scroll to top"><b id="vname"></b><small id="vsub"></small></button>
     <button id="desk" class="pill" aria-pressed="false">Desktop</button>
+    <button id="shareBtn" class="icon clear" aria-label="Share and export"></button>
     <button id="more" class="icon clear" aria-label="More"></button>
   </header>
   <div id="prog"><i></i></div>
@@ -292,7 +333,7 @@
   <div class="sh"><h2 id="sheetTitle"></h2><button id="sheetClose" class="icon" aria-label="Close"></button></div>
   <div id="sheetBody"></div>
 </dialog>
-<div id="toast" hidden><span id="toastText"></span><small id="toastSecs"></small><button id="toastAct" hidden></button><i id="toastBar"></i></div>
+<div id="toast" hidden><span id="toastText"></span><button id="toastAct" hidden></button></div>
 
 <script>
 /* ================= constants ================= */
@@ -321,8 +362,8 @@ const DOC_CSS = 'body{font:16px/1.55 -apple-system,system-ui,sans-serif;margin:0
   'table{border-collapse:collapse;font-size:14px}th,td{border:1px solid #d6d2c8;padding:6px 10px;text-align:left}th{background:#f4f1ea}' +
   '.art{display:grid;place-items:center;min-height:90vh}.art svg{max-width:100%;height:auto}a{color:#0b6e4f}';
 const BLANK = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Untitled</title>\n<style>\n  body { font: 17px/1.5 -apple-system, sans-serif; margin: 24px; }\n</style>\n</head>\n<body>\n<h1>Untitled</h1>\n<p>Start here.</p>\n</body>\n</html>\n';
-const VERSION = '5.4';
-const NEWS = ['Save as PDF now works on the iPhone and takes about a second.', 'Making a PDF shows a spinner, the seconds, a progress bar and a Cancel button.', 'A reload button on the home page gets the newest version of the app.', 'PDF pages are drawn one at a time and no longer cut a line of text in half.', 'Save as PDF now builds a real PDF and opens the share sheet.', 'Reader view, text size, night colours, auto-scroll and bookmarks.',
+const VERSION = '6.0';
+const NEWS = ['A Share button in the viewer: PDF, pictures, print, offline HTML, Markdown, text and copy in one place.', 'PDF pages appear one by one while they are made. Paper can be A4, Letter or one long page.', 'Offline HTML puts the fonts and pictures a page loads from the web inside the file.', 'A fresh look with six colour themes.', 'Save as PDF now works on the iPhone and takes about a second.', 'Making a PDF shows a spinner, the seconds, a progress bar and a Cancel button.', 'A reload button on the home page gets the newest version of the app.', 'PDF pages are drawn one at a time and no longer cut a line of text in half.', 'Save as PDF now builds a real PDF and opens the share sheet.', 'Reader view, text size, night colours, auto-scroll and bookmarks.',
   'Tags, multi-select, trash, version history and notes.', 'Console prompt, network log, element inspector and page check.',
   'Markdown, text and long-picture export. Pictures open as pages.', 'Accent colours, action search, keyboard shortcuts and a help page.'];
 const TIPS = ['Auto view narrows a wide page to fit the phone. The Desktop button shows the whole layout, scaled down.',
@@ -332,7 +373,9 @@ const TIPS = ['Auto view narrows a wide page to fit the phone. The Desktop butto
   'Deleted files stay in the trash for 30 days. A file replaced by a new copy keeps its last five versions under History.',
   'Pages shared from the Mac with Drop appear here by themselves on the same wifi.',
   'With a keyboard: / search, F find, D desktop, R reader, M menu, plus and minus zoom, Escape back.'];
-const ACCENTS = { green: ['#4fc79a', '#0b2118'], blue: ['#6aa9ff', '#06182e'], orange: ['#f2a154', '#2a1602'], pink: ['#ff7eb6', '#2e0718'] };
+// Each look: the main colour, the text colour on it, and the far end of its gradient.
+const ACCENTS = { green: ['#4fc79a', '#0b2118', '#7cc7ff'], lime: ['#c8f169', '#1a2403', '#4fc79a'], blue: ['#6aa9ff', '#06182e', '#b79bff'],
+  violet: ['#b79bff', '#170b33', '#ff7eb6'], pink: ['#ff7eb6', '#2e0718', '#f2a154'], orange: ['#f2a154', '#2a1602', '#ff7eb6'] };
 const DESKTOP_WIDTH = 1024;
 const PREVIEW_LIMIT = 400 * 1024;
 const DROP_TYPES = /\.(x?html?|svg|md|markdown)$/i;
@@ -342,6 +385,17 @@ const SVG = (d) => '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" 
 const ICON = {
   back: SVG('<path d="M12.5 4 6.5 10l6 6"/>'),
   more: SVG('<circle cx="4" cy="10" r="1.3" fill="currentColor"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><circle cx="16" cy="10" r="1.3" fill="currentColor"/>'),
+  share: SVG('<path d="M10 12V3M6.5 6.5 10 3l3.5 3.5M4 11v5h12v-5"/>'),
+  pdf: SVG('<path d="M5 2.5h6l4 4v11H5z"/><path d="M11 2.5v4h4M7.5 11h5M7.5 14h3"/>'),
+  image: SVG('<rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="7.5" cy="8.5" r="1.2"/><path d="m4 14 4-4 3 3 2-2 3 3"/>'),
+  long: SVG('<rect x="6" y="2.5" width="8" height="15" rx="2"/><path d="M10 6v8m-2-2 2 2 2-2"/>'),
+  print: SVG('<path d="M6 7V3h8v4M6 14H4V8h12v6h-2"/><path d="M6 12h8v5H6z"/>'),
+  code: SVG('<path d="m7 6-4 4 4 4m6-8 4 4-4 4"/>'),
+  pack: SVG('<path d="M3 6.5 10 3l7 3.5v7L10 17l-7-3.5z"/><path d="M3 6.5 10 10l7-3.5M10 10v7"/>'),
+  md: SVG('<path d="M3 14V6l3.5 4L10 6v8m4-8v8m-2.5-2.5L14 14l2.5-2.5"/>'),
+  txt: SVG('<path d="M4 5h12M4 9h12M4 13h8"/>'),
+  copy: SVG('<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/>'),
+  mac: SVG('<rect x="3" y="4" width="14" height="9" rx="1.5"/><path d="M2 16h16"/>'),
   fresh: SVG('<path d="M16 10a6 6 0 1 1-1.8-4.3"/><path d="M16 3.5v3.2h-3.2"/>'),
   gear: SVG('<path d="M3 6h9m4 0h1M3 14h3m4 0h7"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>'),
   search: SVG('<circle cx="9" cy="9" r="5"/><path d="m13 13 4 4"/>'),
@@ -351,7 +405,7 @@ const ICON = {
 
 /* ================= small helpers ================= */
 const $ = (id) => document.getElementById(id);
-const set = Object.assign({ mode: 'auto', layout: 'grid', sort: 'recent', reopen: false, dropPics: false, accent: 'green', theme: 'dark', grid: 'm' }, JSON.parse(localStorage.getItem('set') || '{}'));
+const set = Object.assign({ mode: 'auto', layout: 'grid', sort: 'recent', reopen: false, dropPics: false, accent: 'green', theme: 'dark', grid: 'm', paper: 'a4', pdfQ: 'sharp' }, JSON.parse(localStorage.getItem('set') || '{}'));
 const saveSet = () => localStorage.setItem('set', JSON.stringify(set));
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const num = (v) => (Number.isFinite(+v) ? +v : 0);
@@ -383,31 +437,12 @@ function when(t) {
 let toastTimer = 0;
 function toast(text, act, fn, stay) {
   clearTimeout(toastTimer);
-  $('toast').classList.remove('busy');
   $('toastText').textContent = text;
   $('toastAct').hidden = !act;
   $('toastAct').textContent = act || '';
   $('toastAct').onclick = () => { $('toast').hidden = true; fn(); };
   $('toast').hidden = false;
   if (!stay) toastTimer = setTimeout(() => { $('toast').hidden = true; }, act ? 6000 : 2600);
-}
-
-// A toast for long work: a spinner that keeps turning while the phone is busy drawing, the
-// seconds so far, a bar for how much is done and a Cancel button.
-let busySince = 0, busyTick = 0;
-function busy(text, part, onCancel) {
-  const fresh = !$('toast').classList.contains('busy') || $('toast').hidden;
-  toast(text, 'Cancel', onCancel, true);
-  $('toast').classList.add('busy');
-  $('toastBar').style.transform = 'scaleX(' + clamp(part, 0, 1) + ')';
-  if (!fresh) return;
-  busySince = Date.now();
-  $('toastSecs').textContent = '0s';
-  clearInterval(busyTick);
-  busyTick = setInterval(() => {
-    if ($('toast').hidden || !$('toast').classList.contains('busy')) return clearInterval(busyTick);
-    $('toastSecs').textContent = Math.round((Date.now() - busySince) / 1000) + 's';
-  }, 1000);
 }
 
 function openSheet(title, ...nodes) {
@@ -418,6 +453,30 @@ function openSheet(title, ...nodes) {
 }
 const closeSheet = () => { if ($('sheet').open) $('sheet').close(); };
 const act = (text, fn, cls) => el('button', { class: 'pill ' + (cls || ''), text, onclick: fn });
+const tile = (icon, name, sub, fn, cls) => el('button', { class: 'tile ' + (cls || ''), onclick: fn }, el('i', { icon }), el('b', { text: name }), el('small', { text: sub }));
+// A sheet that shows a long job while it runs: what it is doing now, the seconds so far, a
+// bar, and each finished page as a small picture. Closing the sheet cancels the job.
+function jobSheet(title, onCancel) {
+  const text = el('span', { id: 'jobText', text: 'Starting' }), secs = el('small', { text: '0.0s' }), bar = el('i'), thumbs = el('div', { class: 'thumbs', id: 'jobThumbs' });
+  openSheet(title, el('div', { class: 'job' }, el('div', { class: 'stat' }, el('span', { class: 'spin' }), text, secs), el('div', { class: 'track' }, bar), thumbs),
+    el('div', { class: 'acts' }, act('Cancel', () => { onCancel(); closeSheet(); }, 'wide')));
+  const t0 = Date.now(), live = () => $('sheet').open && text.isConnected;
+  const tick = setInterval(() => { if (!live()) return clearInterval(tick); secs.textContent = ((Date.now() - t0) / 1000).toFixed(1) + 's'; }, 100);
+  return {
+    live, thumbs,
+    say(what, part) { text.textContent = what; bar.style.transform = 'scaleX(' + clamp(part, 0, 1) + ')'; },
+    // Grey placeholders, one per page to come, in the shape of a page.
+    slots(n, shape) { thumbs.replaceChildren(...Array.from({ length: Math.min(n, 80) }, () => el('span', { class: 'ph', style: 'aspect-ratio:' + shape }))); },
+    page(i, blob) {
+      const im = el('img', { alt: 'Page ' + (i + 1) });
+      im.onload = () => URL.revokeObjectURL(im.src);
+      im.src = URL.createObjectURL(blob);
+      if (thumbs.children[i]) thumbs.children[i].replaceWith(im); else thumbs.append(im);
+      thumbs.scrollLeft = Math.max(0, im.offsetLeft - thumbs.clientWidth / 2);
+    },
+    took: () => ((Date.now() - t0) / 1000).toFixed(1),
+  };
+}
 function seg(options, value, pick) {
   const box = el('div', { class: 'seg' });
   for (const [val, text] of options) {
@@ -901,26 +960,41 @@ function backup(list) {
   return shareOrSave(new File([body], 'html-opener-backup-' + new Date().toISOString().slice(0, 10) + '.json', { type: 'application/json' }));
 }
 
-// A PDF made of one JPEG picture per page. Each page is as wide as A4 and as tall as its picture.
-function buildPdf(pages) {
+// A PDF made of JPEG pictures. paper 'a4' or 'letter': one picture per sheet, at the top of a
+// sheet filled with the page's own background. paper 'one': every picture stacked on one long sheet.
+function buildPdf(pages, paper, bg) {
   const enc = new TextEncoder(), parts = [], at = [];
   let len = 0;
   const push = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
   const obj = (n, body) => { at[n] = len; push(n + ' 0 obj\n'); body(); push('\nendobj\n'); };
+  const n2 = (x) => +x.toFixed(2);
+  const W = paper === 'letter' ? 612 : 595.28, full = paper === 'letter' ? 792 : 841.89;
+  const ink = (/(\d+)\D+(\d+)\D+(\d+)/.exec(bg || '') || [0, 255, 255, 255]).slice(1, 4).map((c) => n2(c / 255)).join(' ');
+  let sheets;
+  if (paper === 'one') {
+    // A PDF sheet may be 14,400 units long at most; a longer page is made narrower to fit.
+    const sum = pages.reduce((s, p) => s + W * p.h / p.w, 0), k = Math.min(1, 14400 / sum);
+    let y = sum * k;
+    sheets = [{ w: W * k, h: sum * k, items: pages.map((p, i) => { const h = W * k * p.h / p.w; y -= h; return { i, y, h }; }) }];
+  } else {
+    sheets = pages.map((p, i) => { const h = Math.min(full, W * p.h / p.w); return { w: W, h: full, items: [{ i, y: full - h, h }] }; });
+  }
+  const first = 3 + 2 * sheets.length; // the number of the first picture object
   push('%PDF-1.4\n');
   obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
-  obj(2, () => push('<< /Type /Pages /Count ' + pages.length + ' /Kids [' + pages.map((_, i) => (3 + 3 * i) + ' 0 R').join(' ') + '] >>'));
-  pages.forEach((p, i) => {
-    const W = 595.28, H = +(W * p.h / p.w).toFixed(2), draw = 'q ' + W + ' 0 0 ' + H + ' 0 0 cm /Im0 Do Q';
-    obj(3 + 3 * i, () => push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /Im0 ' + (5 + 3 * i) + ' 0 R >> >> /Contents ' + (4 + 3 * i) + ' 0 R >>'));
-    obj(4 + 3 * i, () => push('<< /Length ' + draw.length + ' >>\nstream\n' + draw + '\nendstream'));
-    obj(5 + 3 * i, () => {
-      push('<< /Type /XObject /Subtype /Image /Width ' + p.w + ' /Height ' + p.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + p.bytes.length + ' >>\nstream\n');
-      push(p.bytes);
-      push('\nendstream');
-    });
+  obj(2, () => push('<< /Type /Pages /Count ' + sheets.length + ' /Kids [' + sheets.map((_, j) => (3 + 2 * j) + ' 0 R').join(' ') + '] >>'));
+  sheets.forEach((s, j) => {
+    const draw = ink + ' rg 0 0 ' + n2(s.w) + ' ' + n2(s.h) + ' re f ' + s.items.map((it) => 'q ' + n2(s.w) + ' 0 0 ' + n2(it.h) + ' 0 ' + n2(it.y) + ' cm /Im' + it.i + ' Do Q').join(' ');
+    obj(3 + 2 * j, () => push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + n2(s.w) + ' ' + n2(s.h) + '] /Resources << /XObject << ' +
+      s.items.map((it) => '/Im' + it.i + ' ' + (first + it.i) + ' 0 R').join(' ') + ' >> >> /Contents ' + (4 + 2 * j) + ' 0 R >>'));
+    obj(4 + 2 * j, () => push('<< /Length ' + draw.length + ' >>\nstream\n' + draw + '\nendstream'));
   });
-  const xref = len, count = 3 + 3 * pages.length;
+  pages.forEach((p, i) => obj(first + i, () => {
+    push('<< /Type /XObject /Subtype /Image /Width ' + p.w + ' /Height ' + p.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + p.bytes.length + ' >>\nstream\n');
+    push(p.bytes);
+    push('\nendstream');
+  }));
+  const xref = len, count = first + pages.length;
   push('xref\n0 ' + count + '\n0000000000 65535 f \n');
   for (let n = 1; n < count; n++) push(String(at[n]).padStart(10, '0') + ' 00000 n \n');
   push('trailer\n<< /Size ' + count + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
@@ -936,14 +1010,15 @@ function loadDrawLib() {
     document.head.append(tag);
   });
 }
+const NOUN = { pdf: 'PDF', png: 'picture', long: 'picture' };
 // kind: 'pdf' (the whole page, cut into pages), 'png' (what is on screen now) or 'long' (the whole page as one picture).
 async function snapshot(kind) {
-  closeSheet();
   const v = view;
   v.pages = []; v.snapKind = kind; v.snapStop = false;
-  busy(kind === 'pdf' ? 'Making the PDF: reading the page' : 'Taking the picture', 0.04, () => { v.snapStop = true; });
-  try { await loadDrawLib(); } catch (e) { return toast('Open the app once with internet, then try again'); }
-  if (view === v) cmd('dom');
+  v.job = jobSheet('Making your ' + NOUN[kind], () => { v.snapStop = true; });
+  v.job.say('Reading the page', 0.03);
+  try { await loadDrawLib(); } catch (e) { closeSheet(); return toast('Open the app once with internet, then try again'); }
+  if (view === v && v.job.live()) cmd('dom');
 }
 // The copy the page sends is text from an untrusted place. It is parsed without running,
 // and everything that could run or load a document is taken out before it is laid out.
@@ -962,10 +1037,9 @@ function inert(html) {
 // lets nothing run, and it keeps the file's network rule. The frame has no sandbox, because
 // the drawing library cannot work inside a sandboxed frame on an iPhone.
 async function draw(d) {
-  const v = view, pdf = v.snapKind === 'pdf', long = v.snapKind === 'long';
-  if (v.snapStop) return;
-  const stop = () => { v.snapStop = true; };
-  busy(pdf ? 'Making the PDF: laying it out' : 'Taking the picture', 0.08, stop);
+  const v = view, kind = v.snapKind, pdf = kind === 'pdf', long = kind === 'long', job = v.job;
+  if (v.snapStop || !job || !job.live()) return;
+  job.say('Laying it out', 0.07);
   const w = clamp(num(d.w), 200, 2400), h = clamp(num(d.h), 200, 4000);
   const box = el('iframe', { 'aria-hidden': 'true', tabindex: '-1', title: '',
     style: 'position:fixed;left:-20000px;top:0;border:0;width:' + w + 'px;height:' + h + 'px' });
@@ -977,11 +1051,13 @@ async function draw(d) {
     const clear = (c) => !c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)';
     let bg = getComputedStyle(body || de).backgroundColor;
     if (clear(bg)) bg = getComputedStyle(de).backgroundColor;
-    if (clear(bg)) bg = '#ffffff';
+    if (clear(bg)) bg = 'rgb(255, 255, 255)';
+    v.snapBg = bg;
     const W = Math.max(de.scrollWidth, w), H = Math.max(de.scrollHeight, body ? body.scrollHeight : 0, h);
-    let scale = long ? 1.5 : clamp(1500 / W, 1, 2);
+    const small = pdf && set.pdfQ === 'small';
+    let scale = long ? 1.5 : small ? clamp(1000 / W, 1, 1.5) : clamp(1500 / W, 1, 2);
     // One long picture stops where a phone's largest canvas ends.
-    const pageH = pdf ? Math.round(W * 1.4142) : long ? Math.min(H, Math.floor(14e6 / (W * scale * scale))) : h;
+    const pageH = pdf ? Math.round(W * (set.paper === 'letter' ? 792 / 612 : 841.89 / 595.28)) : long ? Math.min(H, Math.floor(14e6 / (W * scale * scale))) : h;
     const top = pdf || long ? 0 : clamp(num(d.y), 0, Math.max(0, H - h));
     v.cut = long && pageH < H;
     // Where each PDF page ends. A page end that would slice a line of text, a table row or a
@@ -1004,48 +1080,164 @@ async function draw(d) {
       }
     } else cuts.push(top + pageH);
     const total = cuts.length - 1;
-    // Each page is drawn alone and its canvas is emptied straight after: a phone gives a web
-    // app little picture memory. A page that fails or hangs is tried once more at plain size.
-    const shot = (y, height, sc, half) => Promise.race([
-      window.html2canvas(de, { x: 0, y, width: W, height, windowWidth: w, windowHeight: h, scale: sc, backgroundColor: bg, useCORS: true, logging: false, onclone: half }),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('drawing a page took over 25 seconds')), 25000))]);
-    const type = pdf || long ? 'image/jpeg' : 'image/png';
-    for (let i = 0; i < total; i++) {
-      if (view !== v || v.snapStop) return;
-      const text = pdf ? 'PDF: page ' + (i + 1) + ' of ' + total : 'Taking the picture';
-      busy(text, 0.1 + 0.9 * i / total, stop);
-      await new Promise((r) => setTimeout(r, 60)); // the progress is painted before the heavy work
-      let canvas, blob;
-      for (const sc of scale > 1 ? [scale, 1] : [1]) {
-        try {
-          canvas = await shot(cuts[i], cuts[i + 1] - cuts[i], sc, () => busy(text, 0.1 + 0.9 * (i + 0.5) / total, stop));
-          blob = await new Promise((res) => canvas.toBlob(res, type, 0.86));
-        } catch (e) { if (sc === 1) throw e; }
-        if (canvas && blob) { scale = sc; break; }
+    job.slots(total, pdf ? (W / pageH).toFixed(3) : (W / (cuts[1] - cuts[0])).toFixed(3));
+    const shot = (y, height, sc) => Promise.race([
+      window.html2canvas(de, { x: 0, y, width: W, height, windowWidth: w, windowHeight: h, scale: sc, backgroundColor: bg, useCORS: true, logging: false }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('drawing took over 25 seconds')), 25000))]);
+    const type = pdf || long ? 'image/jpeg' : 'image/png', q = small ? 0.72 : 0.86;
+    // Several pages are drawn in one pass, as many as fit in 8 million pixels, which every
+    // iPhone allows. A pass that fails is tried again one page at a time at plain size.
+    for (let i = 0; i < total;) {
+      if (view !== v || v.snapStop || !job.live()) { v.snapStop = true; return; }
+      let n = 1;
+      while (i + n < total && n < 8 && (cuts[i + n + 1] - cuts[i]) * scale * W * scale <= 8e6) n++;
+      job.say(pdf ? 'Drawing page ' + (i + 1) + (n > 1 ? ' to ' + (i + n) : '') + ' of ' + total : 'Drawing the picture', 0.1 + 0.85 * i / total);
+      await new Promise((r) => setTimeout(r, 40)); // the progress is painted before the heavy work
+      let canvas;
+      try { canvas = await shot(cuts[i], cuts[i + n] - cuts[i], scale); } catch (e) {
+        if (scale === 1 && n === 1) throw e;
+        scale = 1; n = 1;
+        canvas = await shot(cuts[i], cuts[i + 1] - cuts[i], 1);
       }
-      if (!blob) throw new Error('the phone ran out of memory for pictures');
-      v.pages.push({ w: canvas.width, h: canvas.height, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      for (let k = 0; k < n; k++) {
+        const y0 = Math.round((cuts[i + k] - cuts[i]) * scale), ph = Math.min(Math.round((cuts[i + k + 1] - cuts[i + k]) * scale), canvas.height - y0);
+        if (ph <= 0) break;
+        const pc = el('canvas', { width: canvas.width, height: ph });
+        pc.getContext('2d').drawImage(canvas, 0, -y0);
+        const blob = await new Promise((res) => pc.toBlob(res, type, q));
+        pc.width = pc.height = 0; // gives the memory back at once
+        if (!blob) throw new Error('the phone ran out of memory for pictures');
+        v.pages.push({ w: canvas.width, h: ph, bytes: new Uint8Array(await blob.arrayBuffer()) });
+        job.page(i + k, blob);
+      }
       canvas.width = canvas.height = 0;
+      i += n;
     }
+    job.say(pdf ? 'Building the file' : 'Finishing', 0.97);
+    await new Promise((r) => setTimeout(r, 30));
   } finally { box.remove(); }
-  if (view === v && !v.snapStop) snapReady();
+  if (view === v && !v.snapStop && job.live()) snapReady();
 }
 function snapReady() {
-  const v = view, pages = v.pages.filter(Boolean);
-  if (!pages.length) return toast('Nothing was drawn');
+  const v = view, pages = v.pages.filter(Boolean), kind = v.snapKind, pdf = kind === 'pdf', long = kind === 'long';
+  if (!pages.length) { closeSheet(); return toast('Nothing was drawn'); }
   const stem = stemOf(v.file);
-  const pdf = v.snapKind === 'pdf';
-  const long = v.snapKind === 'long';
-  const file = pdf ? new File([buildPdf(pages)], stem + '.pdf', { type: 'application/pdf' })
+  const file = pdf ? new File([buildPdf(pages, set.paper, v.snapBg)], stem + '.pdf', { type: 'application/pdf' })
     : new File([pages[0].bytes], stem + (long ? '.jpg' : '.png'), { type: long ? 'image/jpeg' : 'image/png' });
   v.lastSnap = file;
-  $('toast').hidden = true;
+  const count = set.paper === 'one' ? '1 long page' : pages.length + (pages.length === 1 ? ' page' : ' pages');
   openSheet(pdf ? 'PDF ready' : 'Picture ready',
-    el('p', { id: 'snapNote', text: pdf ? pages.length + (pages.length === 1 ? ' page, ' : ' pages, ') + kb(file.size) + '. Pages are pictures, so the text in them cannot be selected.' : pages[0].w + ' by ' + pages[0].h + ' pixels, ' + kb(file.size) + (v.cut ? '. The page was too long for one picture, so the end is cut off.' : '') }),
+    el('p', { id: 'snapNote', text: (pdf ? count + ', ' + kb(file.size) + '. Made in ' + v.job.took() + ' seconds. Pages are pictures, so the text in them cannot be selected.'
+      : pages[0].w + ' by ' + pages[0].h + ' pixels, ' + kb(file.size) + (v.cut ? '. The page was too long for one picture, so the end is cut off.' : '')) }),
+    v.job.thumbs,
     el('div', { class: 'acts' },
       act(pdf ? 'Share PDF' : 'Share picture', () => shareOrSave(file), 'go wide'),
-      localStorage.getItem('drop') ? act('Send to Mac', () => sendBlobToMac(file.name, file), 'wide') : null,
-      pdf ? act('Use the print sheet instead', () => { closeSheet(); cmd('print'); }, 'wide') : null));
+      localStorage.getItem('drop') ? act('Send to Mac', () => sendBlobToMac(file.name, file)) : null,
+      pdf ? act('Print instead, for text you can select', printCopy, 'wide') : null));
+}
+
+// The phone's own print sheet, opened on an inert copy of the file. A PDF saved from that
+// sheet has real text. The copy is laid out on screen but unseen, because a frame placed
+// off screen does not print on an iPhone.
+function printCopy() {
+  const f = view.file;
+  closeSheet();
+  const box = el('iframe', { 'aria-hidden': 'true', tabindex: '-1', title: '', style: 'position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none;z-index:-1' });
+  box.srcdoc = '<!doctype html>' + STILL_META + (f.net ? '' : CSP_META) + inert(f.html);
+  let opened = false;
+  box.onload = () => {
+    const w = box.contentWindow;
+    w.addEventListener('beforeprint', () => { opened = true; });
+    w.addEventListener('afterprint', () => setTimeout(() => box.remove(), 1000));
+    try { w.focus(); w.print(); } catch (e) { /* reported below */ }
+    setTimeout(() => {
+      if (opened) return setTimeout(() => box.remove(), 120000);
+      box.remove();
+      toast('This phone did not open its print sheet', 'Make PDF', () => snapshot('pdf'), true);
+    }, 2500);
+  };
+  document.body.append(box);
+}
+
+// A copy of the file that needs no internet: every style sheet, script, font and picture it
+// loads from the web is fetched once and written into the file itself. A site that refuses
+// requests from other apps cannot be fetched, and its piece stays a link.
+async function pack(f, say) {
+  const doc = new DOMParser().parseFromString(f.html, 'text/html'), base = f.from || undefined;
+  const abs = (u, from) => {
+    try {
+      const raw = String(u).trim().replace(/^['"]|['"]$/g, ''), x = new URL(raw.startsWith('//') ? 'https:' + raw : raw, from || base);
+      return /^https?:$/.test(x.protocol) ? x.href : null;
+    } catch (e) { return null; }
+  };
+  let got = 0, bytes = 0;
+  const asked = new Map(), lost = new Set();
+  const grab = (url, kind) => {
+    const key = kind + ' ' + url;
+    if (!asked.has(key)) asked.set(key, (async () => {
+      const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const blob = await res.blob();
+      if (blob.size > 4e6 || (bytes += blob.size) > 3e7) throw new Error('too large');
+      got++;
+      say(new URL(url).hostname, got, asked.size);
+      return kind === 'text' ? blob.text() : dataUrl(blob);
+    })().catch(() => { lost.add(new URL(url).hostname); say(new URL(url).hostname, got, asked.size); return null; }));
+    return asked.get(key);
+  };
+  // One style sheet: each sheet it imports is put in place, read from its own address, then
+  // every font and picture it links to becomes part of the text.
+  const sheet = async (text, from, depth) => {
+    for (const m of [...text.matchAll(/@import\s+(?:url\(\s*)?['"]?([^'")\s;]+)['"]?\s*\)?[^;]*;/g)]) {
+      const u = abs(m[1], from), sub = u && depth < 3 ? await grab(u, 'text') : null;
+      if (sub != null) { const inner = await sheet(sub, u, depth + 1); text = text.replace(m[0], () => inner + '\n'); }
+    }
+    const refs = [...new Set([...text.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)].map((m) => m[1]))].filter((r) => !/^(data:|#)/i.test(r));
+    await Promise.all(refs.map(async (raw) => {
+      const u = abs(raw, from), d = u && await grab(u, 'data');
+      if (d) text = text.split(raw).join(d);
+    }));
+    return text;
+  };
+  const jobs = [];
+  for (const n of doc.querySelectorAll('link[rel~="stylesheet" i][href]')) jobs.push((async () => {
+    const u = abs(n.getAttribute('href')), t = u && await grab(u, 'text');
+    if (t == null) return;
+    const s = doc.createElement('style');
+    if (n.media) s.media = n.media;
+    s.textContent = await sheet(t, u, 1);
+    n.replaceWith(s);
+  })());
+  for (const n of doc.querySelectorAll('style')) jobs.push((async () => { n.textContent = await sheet(n.textContent, base, 0); })());
+  for (const n of doc.querySelectorAll('script[src]')) jobs.push((async () => {
+    const u = abs(n.getAttribute('src')), t = u && await grab(u, 'text');
+    if (t == null) return;
+    n.removeAttribute('src'); n.removeAttribute('integrity');
+    n.textContent = t.replace(/<\/script/gi, '<\\/script');
+  })());
+  for (const n of doc.querySelectorAll('img[src]')) jobs.push((async () => {
+    const u = abs(n.getAttribute('src')), d = u && await grab(u, 'data');
+    if (d) { n.setAttribute('src', d); n.removeAttribute('srcset'); }
+  })());
+  await Promise.all(jobs);
+  return { html: '<!doctype html>\n' + doc.documentElement.outerHTML, got, lost: [...lost], asked: asked.size };
+}
+async function packSheet(f) {
+  let stop = false;
+  const job = jobSheet('Packing for offline', () => { stop = true; });
+  job.say('Finding what the file loads', 0.05);
+  let out;
+  try { out = await pack(f, (host, got, all) => { if (job.live()) job.say('Fetched ' + got + ' of ' + all + ': ' + host, 0.05 + 0.9 * got / Math.max(1, all)); }); }
+  catch (e) { closeSheet(); return toast('Could not pack this file: ' + String(e.message || e).slice(0, 100)); }
+  if (stop || !job.live()) return;
+  if (!out.asked) return openSheet('Already offline', el('p', { text: 'This file loads nothing from the internet, so it already works offline.' }), el('div', { class: 'acts' }, act('Share the file', () => share(f), 'go wide')));
+  if (!out.got) return openSheet('Nothing could be fetched', el('p', { id: 'packNote', text: 'These sites refuse requests from other apps: ' + out.lost.join(', ') + '. Turn Internet on for this file instead.' }));
+  const rec = await save(f.name.replace(/(\.x?html?)?$/i, ' offline.html'), out.html, { src: 'phone', named: f.named, title: f.named ? f.title + ' (offline)' : undefined });
+  render();
+  openSheet('Offline copy saved',
+    el('p', { id: 'packNote', text: out.got + ' of ' + out.asked + ' pieces are now inside the file, ' + kb(rec.size) + ' in all, packed in ' + job.took() + ' seconds.' +
+      (out.lost.length ? ' Not fetched, because the site refuses other apps: ' + out.lost.join(', ') + '.' : '') }),
+    el('div', { class: 'acts' }, act('Share the file', () => share(rec), 'go'), act('Open it', () => { closeSheet(); put(view.file); openFile(rec); })));
 }
 
 function sendToMac(f) { return sendBlobToMac(/\.x?html?$/i.test(f.name) ? f.name : f.name + '.html', f.html); }
@@ -1063,7 +1255,8 @@ async function sendBlobToMac(name, body) {
 
 /* ================= look, help and diagnostics ================= */
 function applyLook() {
-  const root = document.documentElement.style, [accent, on] = ACCENTS[set.accent] || ACCENTS.green;
+  const root = document.documentElement.style, [accent, on, far] = ACCENTS[set.accent] || ACCENTS.green;
+  root.setProperty('--accent2', far);
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
   root.setProperty('--accent', accent); root.setProperty('--on-accent', on); root.setProperty('--soft', 'rgb(' + r + ' ' + g + ' ' + b + ' / 0.14)');
   const black = set.theme === 'black';
@@ -1153,7 +1346,7 @@ function settingsSheet() {
     seg([['grid', 'Previews'], ['rows', 'Compact']], set.layout, (v) => { set.layout = v; saveSet(); render(); }),
     toggle('Reopen the last file at launch', set.reopen, (v) => { set.reopen = v; saveSet(); }),
     el('div', { class: 'lab', text: 'Look' }),
-    seg([['green', 'Green'], ['blue', 'Blue'], ['orange', 'Orange'], ['pink', 'Pink']], set.accent, (v) => { set.accent = v; saveSet(); applyLook(); }),
+    seg([['green', 'Mint'], ['lime', 'Lime'], ['blue', 'Blue'], ['violet', 'Violet'], ['pink', 'Pink'], ['orange', 'Peach']], set.accent, (v) => { set.accent = v; saveSet(); applyLook(); }),
     seg([['dark', 'Dark'], ['black', 'Black']], set.theme, (v) => { set.theme = v; saveSet(); applyLook(); }),
     seg([['s', 'Small cards'], ['m', 'Medium'], ['l', 'Large']], set.grid, (v) => { set.grid = v; saveSet(); applyLook(); rebuildCards(); }),
     el('div', { class: 'lab', text: 'Your files' }),
@@ -1580,7 +1773,8 @@ const onMsg = {
     draw(d).catch((e) => {
       const why = String(e.message || e).slice(0, 120), pdf = view && view.snapKind === 'pdf';
       noteErr('draw: ' + why);
-      toast('Could not draw this page: ' + why, pdf ? 'Print instead' : null, () => cmd('print'), true);
+      closeSheet();
+      toast('Could not draw this page: ' + why, pdf ? 'Print instead' : null, printCopy, true);
     });
   },
   autoend() { $('autobar').hidden = true; toast('Reached the end'); },
@@ -1830,20 +2024,33 @@ async function copyRich(f) {
     toast('Copied with its formatting');
   } catch (e) { toast('This browser cannot copy formatted text'); }
 }
-function formatsSheet() {
+const PAPER = { a4: 'A4', letter: 'Letter', one: 'One long page' };
+function shareSheet() {
   const f = view.file;
-  openSheet('Share or export',
-    el('div', { class: 'acts' },
-      act('HTML file', () => share(f)),
-      act('PDF', () => snapshot('pdf')),
-      act('Picture of the screen', () => snapshot('png')),
-      act('Picture of the whole page', () => snapshot('long')),
-      act('Markdown file', () => shareOrSave(new File([toMarkdown(f)], stemOf(f) + '.md', { type: 'text/markdown' }))),
-      act('Text file', () => shareOrSave(new File([plainText(f)], stemOf(f) + '.txt', { type: 'text/plain' }))),
-      act('Copy as Markdown', async () => { await navigator.clipboard.writeText(toMarkdown(f)); closeSheet(); toast('Markdown copied'); }),
-      act('Copy with formatting', () => { closeSheet(); copyRich(f); }),
-      act('Copy text', async () => { await navigator.clipboard.writeText(stats(f).text); closeSheet(); toast('Text copied'); }),
-      localStorage.getItem('drop') ? act('Send to Mac', () => sendToMac(f)) : null));
+  const sub = () => PAPER[set.paper] + ', ' + (set.pdfQ === 'small' ? 'small file' : 'sharp');
+  const hero = tile('pdf', 'Save as PDF', sub(), () => snapshot('pdf'), 'hero');
+  const again = () => { saveSet(); hero.querySelector('small').textContent = sub(); };
+  const copied = (what) => { closeSheet(); toast(what + ' copied'); };
+  openSheet('Share', hero,
+    seg([['a4', 'A4'], ['letter', 'Letter'], ['one', 'One page']], set.paper, (v) => { set.paper = v; again(); }),
+    seg([['sharp', 'Sharp'], ['small', 'Small file']], set.pdfQ, (v) => { set.pdfQ = v; again(); }),
+    el('div', { class: 'lab', text: 'Pictures and print' }),
+    el('div', { class: 'tiles' },
+      tile('image', 'Screen', 'what you see', () => snapshot('png')),
+      tile('long', 'Whole page', 'one long picture', () => snapshot('long')),
+      tile('print', 'Print', 'PDF with real text', printCopy)),
+    el('div', { class: 'lab', text: 'Files' }),
+    el('div', { class: 'tiles' },
+      tile('code', 'HTML', kb(f.size), () => share(f)),
+      tile('pack', 'Offline HTML', 'fonts and pictures inside', () => packSheet(f)),
+      tile('md', 'Markdown', '.md file', () => shareOrSave(new File([toMarkdown(f)], stemOf(f) + '.md', { type: 'text/markdown' }))),
+      tile('txt', 'Text', '.txt file', () => shareOrSave(new File([plainText(f)], stemOf(f) + '.txt', { type: 'text/plain' }))),
+      localStorage.getItem('drop') ? tile('mac', 'Send to Mac', 'through Drop', () => sendToMac(f)) : null),
+    el('div', { class: 'lab', text: 'Copy' }),
+    el('div', { class: 'tiles' },
+      tile('copy', 'Text', 'plain', async () => { await navigator.clipboard.writeText(stats(f).text); copied('Text'); }),
+      tile('copy', 'Markdown', 'with marks', async () => { await navigator.clipboard.writeText(toMarkdown(f)); copied('Markdown'); }),
+      tile('copy', 'Formatted', 'for Notes or Mail', () => { closeSheet(); copyRich(f); })));
 }
 
 // Every action of the viewer menu, in groups.
@@ -1856,7 +2063,7 @@ function menuGroups() {
       ['Auto-scroll', startAuto], ['Full screen', () => setFull(true)], ['Reload', () => { closeSheet(); paint(); }],
       ['Next file', () => stepFile(1)], ['Previous file', () => stepFile(-1)]]],
     ['Share', [
-      ['Share file', () => share(f)], ['Save as PDF', () => snapshot('pdf')], ['More formats', formatsSheet],
+      ['Share and export', shareSheet], ['Save as PDF', () => snapshot('pdf')],
       drop && ['Send to Mac', () => sendToMac(f)]]],
     ['Tools', [
       ['Source', showSource], [logs ? 'Console (' + logs + ')' : 'Console', consoleSheet],
@@ -2072,7 +2279,7 @@ function dropSheet() {
 }
 
 /* ================= wiring ================= */
-$('gear').innerHTML = ICON.gear; $('fresh').innerHTML = ICON.fresh; $('back').innerHTML = ICON.back; $('more').innerHTML = ICON.more;
+$('gear').innerHTML = ICON.gear; $('shareBtn').innerHTML = ICON.share; $('fresh').innerHTML = ICON.fresh; $('back').innerHTML = ICON.back; $('more').innerHTML = ICON.more;
 $('qIcon').innerHTML = ICON.search; $('sheetClose').innerHTML = ICON.close; $('unfull').innerHTML = ICON.full;
 
 $('add').addEventListener('click', addSheet);
@@ -2082,6 +2289,7 @@ $('selTag').addEventListener('click', () => { if (picked().length) tagSheet(pick
 $('selDel').addEventListener('click', () => { const list = picked(); if (list.length) { picking = null; remove(list); } });
 $('selShare').addEventListener('click', () => { if (picked().length) shareMany(picked()); });
 $('gear').addEventListener('click', settingsSheet);
+$('shareBtn').addEventListener('click', shareSheet);
 $('fresh').addEventListener('click', hardReload);
 $('remind').addEventListener('click', () => backup());
 $('sheetClose').addEventListener('click', closeSheet);
@@ -2140,7 +2348,7 @@ addEventListener('keydown', (e) => {
   }
   if (typing || $('sheet').open) return;
   if (!view) { if (e.key === '/') { e.preventDefault(); $('q').focus(); } return; }
-  const run = { f: showFind, d: () => setMode(view.mode === 'desktop' ? 'auto' : 'desktop'), r: toggleReader, m: viewMenu,
+  const run = { f: showFind, s: shareSheet, d: () => setMode(view.mode === 'desktop' ? 'auto' : 'desktop'), r: toggleReader, m: viewMenu,
     '+': () => setZoom(view.zoom + 0.25), '=': () => setZoom(view.zoom + 0.25), '-': () => setZoom(view.zoom - 0.25) }[e.key.toLowerCase()];
   if (run) { e.preventDefault(); run(); }
 });
