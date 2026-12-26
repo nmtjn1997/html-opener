@@ -308,8 +308,8 @@ const DOC_CSS = 'body{font:16px/1.55 -apple-system,system-ui,sans-serif;margin:0
   'table{border-collapse:collapse;font-size:14px}th,td{border:1px solid #d6d2c8;padding:6px 10px;text-align:left}th{background:#f4f1ea}' +
   '.art{display:grid;place-items:center;min-height:90vh}.art svg{max-width:100%;height:auto}a{color:#0b6e4f}';
 const BLANK = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Untitled</title>\n<style>\n  body { font: 17px/1.5 -apple-system, sans-serif; margin: 24px; }\n</style>\n</head>\n<body>\n<h1>Untitled</h1>\n<p>Start here.</p>\n</body>\n</html>\n';
-const VERSION = '5.0';
-const NEWS = ['Save as PDF now builds a real PDF and opens the share sheet.', 'Reader view, text size, night colours, auto-scroll and bookmarks.',
+const VERSION = '5.1';
+const NEWS = ['PDF pages are drawn one at a time and no longer cut a line of text in half.', 'Save as PDF now builds a real PDF and opens the share sheet.', 'Reader view, text size, night colours, auto-scroll and bookmarks.',
   'Tags, multi-select, trash, version history and notes.', 'Console prompt, network log, element inspector and page check.',
   'Markdown, text and long-picture export. Pictures open as pages.', 'Accent colours, action search, keyboard shortcuts and a help page.'];
 const TIPS = ['Auto view narrows a wide page to fit the phone. The Desktop button shows the whole layout, scaled down.',
@@ -930,28 +930,52 @@ async function draw(d) {
     if (clear(bg)) bg = getComputedStyle(de).backgroundColor;
     if (clear(bg)) bg = '#ffffff';
     const W = Math.max(de.scrollWidth, w), H = Math.max(de.scrollHeight, body ? body.scrollHeight : 0, h);
-    const scale = long ? 1.5 : clamp(1500 / W, 1, 2);
+    let scale = long ? 1.5 : clamp(1500 / W, 1, 2);
     // One long picture stops where a phone's largest canvas ends.
     const pageH = pdf ? Math.round(W * 1.4142) : long ? Math.min(H, Math.floor(14e6 / (W * scale * scale))) : h;
-    const top = pdf || long ? 0 : clamp(num(d.y), 0, Math.max(0, H - h)), total = pdf ? Math.min(80, Math.ceil(H / pageH)) : 1;
+    const top = pdf || long ? 0 : clamp(num(d.y), 0, Math.max(0, H - h));
     v.cut = long && pageH < H;
-    // Several pages are drawn in one pass, kept under the canvas size a phone allows.
-    const per = clamp(Math.floor(12e6 / (W * scale * pageH * scale)), 1, 6);
-    for (let done = 0; done < total; done += per) {
-      if (view !== v) return;
-      const count = Math.min(per, total - done);
-      toast(pdf ? 'Making the PDF: page ' + (done + 1) + ' of ' + total : 'Taking the picture', null, null, true);
-      const canvas = await window.html2canvas(de, { x: 0, y: top + done * pageH, width: W, height: pdf ? Math.min(count * pageH, H - done * pageH) : pageH,
-        windowWidth: w, windowHeight: h, scale, backgroundColor: bg, useCORS: true, logging: false });
-      for (let k = 0; k < count; k++) {
-        const sh = Math.min(Math.round(pageH * scale), canvas.height - Math.round(k * pageH * scale));
-        if (sh <= 0) break;
-        const pc = el('canvas', { width: canvas.width, height: sh }), cx = pc.getContext('2d');
-        cx.fillStyle = bg; cx.fillRect(0, 0, pc.width, pc.height);
-        cx.drawImage(canvas, 0, -Math.round(k * pageH * scale));
-        const blob = await new Promise((res) => pc.toBlob(res, pdf || long ? 'image/jpeg' : 'image/png', 0.86));
-        v.pages.push({ w: pc.width, h: pc.height, bytes: new Uint8Array(await blob.arrayBuffer()) });
+    // Where each PDF page ends. A page end that would slice a line of text, a table row or a
+    // picture moves up to the top of that piece, so nothing is cut in half.
+    const cuts = [top];
+    if (pdf) {
+      const pieces = [...(body || de).querySelectorAll('*')].slice(0, 20000)
+        .filter((n) => !n.firstElementChild || /^(tr|li|img|svg|pre)$/i.test(n.tagName))
+        .map((n) => n.getBoundingClientRect()).filter((r) => r.height > 0 && r.height < pageH * 0.5);
+      while (cuts.length <= 80 && cuts[cuts.length - 1] < H - 1) {
+        const from = cuts[cuts.length - 1];
+        let y = Math.min(from + pageH, H);
+        for (let i = 0; i < 4 && y < H; i++) {
+          const hit = pieces.filter((r) => r.top < y - 0.5 && r.bottom > y + 0.5);
+          const up = hit.length ? Math.floor(Math.min(...hit.map((r) => r.top))) : y;
+          if (up === y || up <= from + pageH * 0.5) break;
+          y = up;
+        }
+        cuts.push(y);
       }
+    } else cuts.push(top + pageH);
+    const total = cuts.length - 1;
+    // Each page is drawn alone and its canvas is emptied straight after: a phone gives a web
+    // app little picture memory. A page that fails or hangs is tried once more at plain size.
+    const shot = (y, height, sc) => Promise.race([
+      window.html2canvas(de, { x: 0, y, width: W, height, windowWidth: w, windowHeight: h, scale: sc, backgroundColor: bg, useCORS: true, logging: false }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('drawing a page took over 40 seconds')), 40000))]);
+    const type = pdf || long ? 'image/jpeg' : 'image/png';
+    for (let i = 0; i < total; i++) {
+      if (view !== v) return;
+      toast(pdf ? 'Making the PDF: page ' + (i + 1) + ' of ' + total : 'Taking the picture', null, null, true);
+      await new Promise((r) => setTimeout(r, 30)); // the progress text is painted before the heavy work
+      let canvas, blob;
+      for (const sc of scale > 1 ? [scale, 1] : [1]) {
+        try {
+          canvas = await shot(cuts[i], cuts[i + 1] - cuts[i], sc);
+          blob = await new Promise((res) => canvas.toBlob(res, type, 0.86));
+        } catch (e) { if (sc === 1) throw e; }
+        if (canvas && blob) { scale = sc; break; }
+      }
+      if (!blob) throw new Error('the phone ran out of memory for pictures');
+      v.pages.push({ w: canvas.width, h: canvas.height, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      canvas.width = canvas.height = 0;
     }
   } finally { box.remove(); }
   if (view === v) snapReady();
@@ -1482,7 +1506,13 @@ const onMsg = {
     $('banner').hidden = false;
   },
   link(d) { linkTapped(String(d.href)); },
-  dom(d) { draw(d).catch((e) => toast('Could not draw this page: ' + String(e.message || e).slice(0, 120))); },
+  dom(d) {
+    draw(d).catch((e) => {
+      const why = String(e.message || e).slice(0, 120), pdf = view && view.snapKind === 'pdf';
+      noteErr('draw: ' + why);
+      toast('Could not draw this page: ' + why, pdf ? 'Print instead' : null, () => cmd('print'), true);
+    });
+  },
   autoend() { $('autobar').hidden = true; toast('Reached the end'); },
   found(d) { view.found = { n: num(d.n), i: num(d.i) }; $('findCount').textContent = view.found.n ? view.found.i + '/' + view.found.n : '0'; },
   outline(d) { outlineSheet(Array.isArray(d.list) ? d.list : []); },
